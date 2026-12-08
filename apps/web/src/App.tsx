@@ -1,8 +1,15 @@
-import { Link, Route, Routes } from 'react-router-dom';
+import { Link, Route, Routes, useParams } from 'react-router-dom';
 import { Protected, useAuth } from './auth.tsx';
 import { AuthPage } from './pages/AuthPage.tsx';
 import { WorkspacesPage } from './pages/WorkspacesPage.tsx';
-import { WorkspacePage } from './pages/WorkspacePage.tsx';
+import { WorkspaceOverview, WorkspacePage } from './pages/WorkspacePage.tsx';
+import { SheetPage } from './pages/SheetPage.tsx';
+
+/** Remount per sheet so no editor state leaks from one sheet into another. */
+function SheetRoute() {
+  const { sheetId } = useParams();
+  return <SheetPage key={sheetId} />;
+}
 
 function Shell({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth();
@@ -27,7 +34,10 @@ export function App() {
       <Route path="/login" element={<AuthPage mode="login" />} />
       <Route path="/signup" element={<AuthPage mode="signup" />} />
       <Route path="/" element={<Protected><Shell><WorkspacesPage /></Shell></Protected>} />
-      <Route path="/w/:workspaceId" element={<Protected><Shell><WorkspacePage /></Shell></Protected>} />
+      <Route path="/w/:workspaceId" element={<Protected><Shell><WorkspacePage /></Shell></Protected>}>
+        <Route index element={<WorkspaceOverview />} />
+        <Route path="s/:sheetId" element={<SheetRoute />} />
+      </Route>
       <Route path="*" element={<Shell><p>Page not found. <Link to="/">Go home</Link></p></Shell>} />
     </Routes>
   );

@@ -20,7 +20,7 @@ let otherSheet: string;
 const sheetsUrl = () => `/api/v1/workspaces/${ws}/sheets`;
 const url = (sheetId: string, rest = '') => `${sheetsUrl()}/${sheetId}${rest}`;
 
-async function newSheet(type: SheetType, title = type, by = owner): Promise<string> {
+async function newSheet(type: SheetType, title: string = type, by = owner): Promise<string> {
   const res = await by.req('POST', sheetsUrl(), { type, title });
   expect(res.statusCode).toBe(201);
   return res.json().id;
