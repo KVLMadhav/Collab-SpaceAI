@@ -54,7 +54,7 @@ Acceptance checks:
 3. A role change immediately blocks further unauthorized real-time updates.
 4. The report separates deterministic convergence tests from screenshots and mocks.
 
-### Day 4: Comments, mentions, tasks and notifications (PLANNED)
+### Day 4: Comments, mentions, tasks and notifications (status in `docs/day-4-report.md`: all four checks PASS; email delivery not built by design; docker compose, multi-instance with browsers and screen reader NOT TESTED)
 Acceptance checks:
 1. Comments stay understandable when their anchor is deleted.
 2. Mentions and assignments accept only authorized workspace members.
