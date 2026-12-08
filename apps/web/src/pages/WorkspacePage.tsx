@@ -197,7 +197,7 @@ export function WorkspaceOverview() {
     <div>
       <h2>{workspace.name}: overview</h2>
       {sheets.length === 0 ? (
-        <Status kind="info">No sheets yet. Add one from the sidebar.</Status>
+        <Status kind="info">This workspace has no sheets. Add one from the sidebar.</Status>
       ) : (
         <ul className="sheet-cards" aria-label="All sheets">
           {sheets.map((s) => (

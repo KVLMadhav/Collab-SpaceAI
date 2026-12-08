@@ -28,7 +28,7 @@ try {
 
   await page.getByLabel('New workspace name').fill('Browser Team');
   await page.getByRole('button', { name: /create workspace/i }).click();
-  await page.getByRole('heading', { name: 'Browser Team' }).waitFor();
+  await page.getByRole('heading', { name: 'Browser Team', exact: true }).waitFor();
   await page.getByText('No sheets yet.').waitFor();
   step('workspace created and selected; empty sheet state shown');
 
@@ -54,7 +54,7 @@ try {
   step('archived sheet appears in the Archived view with its state');
 
   await page.reload();
-  await page.getByRole('heading', { name: 'Browser Team' }).waitFor();
+  await page.getByRole('heading', { name: 'Browser Team', exact: true }).waitFor();
   assert.deepEqual(await titles(), ['Budget', 'Sprint']);
   step('after reload, the catalog comes back from the database');
 

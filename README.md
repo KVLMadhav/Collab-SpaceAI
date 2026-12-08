@@ -3,10 +3,12 @@
 A secure collaborative workspace: multiple sheet types, real-time editing, comments, tasks,
 permissions, version history and workspace-aware AI. Built milestone by milestone; see
 [`docs/implementation-plan.md`](docs/implementation-plan.md) for status and
-[`docs/day-1-report.md`](docs/day-1-report.md) for the latest verified evidence.
+[`docs/day-2-report.md`](docs/day-2-report.md) for the latest verified evidence ([Day 1](docs/day-1-report.md)).
 
-**Current state: Day 1 (identity, workspaces, roles, sheet catalog).** Sheet editors,
-real-time collaboration, comments and AI are not built yet.
+**Current state: Day 2.** Identity, workspaces, roles and the sheet catalog (Day 1); validated content for all five
+sheet types, editors, conflict detection on stale saves, immutable version history with restore, cross-sheet links and
+backlinks, focus view (Day 2). Real-time collaboration, comments and AI are not built yet: two people editing the same
+sheet get a conflict, not a merge.
 
 ## Stack
 
@@ -40,7 +42,8 @@ pnpm typecheck && pnpm lint
 pnpm dev:api                               # http://127.0.0.1:4000  (API docs at /docs)
 pnpm dev:web                               # http://localhost:5173  (proxies /api to the API)
 # optional, with both servers running and Chrome installed:
-CHROME_PATH=/usr/bin/google-chrome pnpm test:e2e
+CHROME_PATH=/usr/bin/google-chrome pnpm test:e2e        # Day 1 flow
+CHROME_PATH=/usr/bin/google-chrome pnpm test:e2e:day2   # editors, history, restore, focus view, conflicts
 ```
 
 ## Layout
@@ -52,10 +55,12 @@ apps/api/src/
   db/                    pool, migration runner, migrations/NNNN_*.sql
   modules/identity       signup, login, refresh rotation, logout, requireAuth
   modules/workspace      workspaces, members, policy.ts (the one authorization layer)
-  modules/sheets         sheet catalog: create, list, read, rename, move, archive, restore
+  modules/sheets         catalog (create, rename, move, duplicate, archive, restore, delete),
+                         content + optimistic concurrency, revisions, restore, links
   modules/audit          audit events (secrets stripped)
   modules/health         /health/live, /health/ready
   modules/{collaboration,discussion,notification,ai}   placeholders for Days 3-5
-apps/web/src             login, protected routes, workspace list, sheet sidebar
+apps/web/src             login, workspace list, sheet sidebar, overview, focus view,
+                         editors for all five types, history + restore
 packages/shared/src      roles + permission table, sheet content schemas, API contracts
 ```

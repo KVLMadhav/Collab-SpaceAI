@@ -19,7 +19,7 @@ Status legend: `COMPLETE` (all checks PASS), `PARTIAL` (some checks NOT TESTED o
 ## Architecture in one paragraph
 
 One deployable Node service (`apps/api`, Fastify) organised as a **modular
-monolith**: `identity`, `workspace`, `sheets`, `audit` are implemented on Day 1;
+monolith**: `identity`, `workspace`, `sheets`, `audit` are implemented on Day 1 (Day 2 adds sheet content, revisions and links inside `sheets`);
 `collaboration`, `discussion`, `notification` and `ai` exist as empty module
 folders with a README so later days have an obvious home. `apps/web` is a React
 (Vite) client. `packages/shared` holds Zod schemas, role/permission tables and
@@ -40,7 +40,7 @@ Acceptance checks:
 5. A real user can sign up, log in, create a workspace, create/rename/reorder/archive/restore
    sheets, and cannot open a workspace they are not a member of (manual or scripted HTTP check).
 
-### Day 2: Sheet types, content and version history (PLANNED)
+### Day 2: Sheet types, content and version history (status in `docs/day-2-report.md`: all four checks PASS; live multi-user editing NOT TESTED, by design until Day 3)
 Acceptance checks:
 1. All five sheet types (RICH_TEXT, TABLE, TASK_BOARD, DIAGRAM, NOTE) persist validated content with stable internal IDs.
 2. A stale update (old base version) returns 409 Conflict instead of overwriting.
