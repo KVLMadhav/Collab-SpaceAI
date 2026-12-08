@@ -4,6 +4,8 @@ import { AuthPage } from './pages/AuthPage.tsx';
 import { WorkspacesPage } from './pages/WorkspacesPage.tsx';
 import { WorkspaceOverview, WorkspacePage } from './pages/WorkspacePage.tsx';
 import { SheetPage } from './pages/SheetPage.tsx';
+import { InvitePage, MembersPage, NotificationSettingsPage } from './pages/MembersPage.tsx';
+import { NotificationBell } from './components/NotificationBell.tsx';
 
 /** Remount per sheet so no editor state leaks from one sheet into another. */
 function SheetRoute() {
@@ -18,8 +20,8 @@ function Shell({ children }: { children: React.ReactNode }) {
       <header className="topbar">
         <Link to="/">Collab Space AI</Link>
         {user && (
-          <span>
-            {user.displayName} <button onClick={() => void logout()}>Sign out</button>
+          <span className="topbar-right">
+            <NotificationBell /> {user.displayName} <button onClick={() => void logout()}>Sign out</button>
           </span>
         )}
       </header>
@@ -37,7 +39,10 @@ export function App() {
       <Route path="/w/:workspaceId" element={<Protected><Shell><WorkspacePage /></Shell></Protected>}>
         <Route index element={<WorkspaceOverview />} />
         <Route path="s/:sheetId" element={<SheetRoute />} />
+        <Route path="members" element={<MembersPage />} />
       </Route>
+      <Route path="/invite" element={<Protected><Shell><InvitePage /></Shell></Protected>} />
+      <Route path="/settings/notifications" element={<Protected><Shell><NotificationSettingsPage /></Shell></Protected>} />
       <Route path="*" element={<Shell><p>Page not found. <Link to="/">Go home</Link></p></Shell>} />
     </Routes>
   );

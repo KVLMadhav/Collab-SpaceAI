@@ -88,6 +88,7 @@ export class CollabProvider {
   private listeners = new Set<Listener>();
   private docListeners = new Set<Listener>();
   private awarenessListeners = new Set<Listener>();
+  private commentListeners = new Set<(threadId: string) => void>();
   private sent = 0;
   private acked = 0;
   private welcomed = false;
@@ -115,6 +116,11 @@ export class CollabProvider {
   onState(f: Listener) {
     this.listeners.add(f);
     return () => void this.listeners.delete(f);
+  }
+  /** Day 4: the server signals that this sheet's comments changed (re-read them over REST). */
+  onComments(f: (threadId: string) => void) {
+    this.commentListeners.add(f);
+    return () => void this.commentListeners.delete(f);
   }
   onDoc(f: Listener) {
     this.docListeners.add(f);
@@ -367,6 +373,9 @@ export class CollabProvider {
         return;
       case 'snapshot':
         this.set({ snapshotVersion: msg.version, ...(this.state.notice?.startsWith('Not saved') ? { notice: null } : {}) });
+        return;
+      case 'comments':
+        for (const f of this.commentListeners) f(msg.threadId);
         return;
       case 'snapshot_failed':
         this.set({ notice: `Not saved to history: ${msg.message}` });

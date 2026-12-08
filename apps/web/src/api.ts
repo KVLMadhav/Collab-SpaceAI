@@ -1,4 +1,12 @@
 import type {
+  Anchor,
+  AssignmentEventDto,
+  InvitationDto,
+  NotificationDto,
+  NotificationPreferenceDto,
+  NotificationType,
+  ThreadDto,
+  WorkspaceRole,
   ErrorBody,
   MemberDto,
   PresenceEntryDto,
@@ -109,4 +117,35 @@ export const client = {
     api<SaveSheetContentResponse>('POST', `/workspaces/${id}/sheets/${sheetId}/checkpoint`, label ? { label } : {}),
   presence: (id: string) => api<{ items: PresenceEntryDto[] }>('GET', `/workspaces/${id}/presence`),
   links: (id: string, sheetId: string) => api<SheetLinksDto>('GET', `/workspaces/${id}/sheets/${sheetId}/links`),
+  // Day 4: comments, notifications, membership
+  threads: (id: string, sheetId: string, status: 'open' | 'resolved' | 'all' = 'all') =>
+    api<Page<ThreadDto>>('GET', `/workspaces/${id}/sheets/${sheetId}/threads?limit=100&status=${status}`),
+  createThread: (id: string, sheetId: string, anchor: Anchor, body: string, clientRequestId: string) =>
+    api<ThreadDto>('POST', `/workspaces/${id}/sheets/${sheetId}/threads`, { anchor, body, clientRequestId }),
+  reply: (id: string, sheetId: string, threadId: string, body: string, clientRequestId: string) =>
+    api<ThreadDto>('POST', `/workspaces/${id}/sheets/${sheetId}/threads/${threadId}/comments`, { body, clientRequestId }),
+  editComment: (id: string, sheetId: string, threadId: string, commentId: string, body: string) =>
+    api<ThreadDto>('PATCH', `/workspaces/${id}/sheets/${sheetId}/threads/${threadId}/comments/${commentId}`, { body }),
+  deleteComment: (id: string, sheetId: string, threadId: string, commentId: string) =>
+    api<void>('DELETE', `/workspaces/${id}/sheets/${sheetId}/threads/${threadId}/comments/${commentId}`),
+  setResolved: (id: string, sheetId: string, threadId: string, resolved: boolean) =>
+    api<ThreadDto>('POST', `/workspaces/${id}/sheets/${sheetId}/threads/${threadId}/${resolved ? 'resolve' : 'reopen'}`),
+  assignmentHistory: (id: string, sheetId: string, taskId?: string) =>
+    api<{ items: AssignmentEventDto[] }>('GET', `/workspaces/${id}/sheets/${sheetId}/assignment-history${taskId ? `?taskId=${taskId}` : ''}`),
+  notifications: (before?: string) =>
+    api<{ items: NotificationDto[]; nextBefore: string | null; unreadCount: number }>('GET', `/notifications?limit=20${before ? `&before=${before}` : ''}`),
+  markRead: (ids: string[]) => api<{ unreadCount: number }>('POST', '/notifications/read', { ids }),
+  markAllRead: (upTo?: string) => api<{ unreadCount: number }>('POST', '/notifications/read-all', upTo ? { upTo } : {}),
+  preferences: () => api<{ items: NotificationPreferenceDto[] }>('GET', '/notifications/preferences'),
+  updatePreferences: (items: Array<{ type: NotificationType; inApp: boolean; email: boolean }>) =>
+    api<{ items: NotificationPreferenceDto[] }>('PUT', '/notifications/preferences', { items }),
+  addMember: (id: string, email: string, role: WorkspaceRole) => api<{ userId: string; role: WorkspaceRole }>('POST', `/workspaces/${id}/members`, { email, role }),
+  changeRole: (id: string, userId: string, role: WorkspaceRole) => api<{ userId: string; role: WorkspaceRole }>('PATCH', `/workspaces/${id}/members/${userId}`, { role }),
+  removeMember: (id: string, userId: string) => api<void>('DELETE', `/workspaces/${id}/members/${userId}`),
+  transferOwnership: (id: string, userId: string) => api<{ ownerId: string }>('POST', `/workspaces/${id}/transfer-ownership`, { userId }),
+  invitations: (id: string) => api<{ items: InvitationDto[] }>('GET', `/workspaces/${id}/invitations`),
+  invite: (id: string, email: string, role: Exclude<WorkspaceRole, 'OWNER'>) =>
+    api<InvitationDto & { token: string }>('POST', `/workspaces/${id}/invitations`, { email, role }),
+  revokeInvitation: (id: string, invitationId: string) => api<void>('DELETE', `/workspaces/${id}/invitations/${invitationId}`),
+  acceptInvitation: (token: string) => api<{ workspaceId: string; role: WorkspaceRole }>('POST', '/invitations/accept', { token }),
 };

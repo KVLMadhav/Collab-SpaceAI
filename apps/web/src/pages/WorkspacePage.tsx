@@ -86,7 +86,7 @@ export function WorkspacePage() {
               <Link to={`/w/${workspaceId}`}>{ws.data.name}</Link>
             </h2>
             <p className="meta">
-              Your role: {role} · {ws.data.memberCount} {ws.data.memberCount === 1 ? 'member' : 'members'}
+              Your role: {role} · <Link to={`/w/${workspaceId}/members`}>{ws.data.memberCount} {ws.data.memberCount === 1 ? 'member' : 'members'}</Link>
             </p>
           </header>
           <div className="tabs" role="group" aria-label="Sheet status">

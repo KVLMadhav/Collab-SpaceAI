@@ -77,3 +77,30 @@ input.narrow { width: 80px !important; }
 .save-state.conn-reconnecting, .save-state.conn-offline { color: #a65d00; }
 .save-state.conn-failed { color: #a33; }
 .presence-list { list-style: none; padding: 0; font-size: 0.9em; }
+/* Day 4: comments, notifications, members */
+.topbar-right { display: inline-flex; gap: 8px; align-items: center; }
+.bell { position: relative; display: inline-block; }
+.unread-badge { display: inline-block; min-width: 1.4em; padding: 0 4px; border-radius: 10px; background: #c62828; color: #fff; font-size: 0.75em; text-align: center; }
+.unread-badge.zero { background: #999; }
+.bell-panel { position: absolute; right: 0; top: 2.2em; width: 380px; max-height: 70vh; overflow: auto; background: #fff; border: 1px solid #ccc; border-radius: 6px; padding: 10px; z-index: 20; box-shadow: 0 4px 14px rgba(0,0,0,0.12); }
+.bell-head { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.notification-list { list-style: none; padding: 0; }
+.notification-list li { border-bottom: 1px solid #eee; padding: 6px 0; }
+.notification-list li.unread button { font-weight: 600; }
+.notification-list li button.link-button { text-align: left; color: #1d1d1f; text-decoration: none; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.comments { width: 340px; border-left: 1px solid #ddd; padding-left: 12px; }
+.thread-list, .comment-list { list-style: none; padding: 0; }
+.thread { border: 1px solid #e2e2e8; border-radius: 6px; padding: 8px; margin: 8px 0; background: #fff; }
+.thread.highlighted { border-color: #2456c8; box-shadow: 0 0 0 2px #c9d6f5; }
+.thread.detached .thread-anchor { color: #7a4b00; }
+.quote { margin: 4px 0; padding-left: 8px; border-left: 3px solid #ccc; color: #555; font-size: 0.9em; white-space: pre-wrap; }
+.comment { padding: 4px 0; border-top: 1px dashed #eee; }
+.comment-body { white-space: pre-wrap; margin: 2px 0; overflow-wrap: anywhere; }
+.mention { background: #e8eefc; border-radius: 3px; padding: 0 2px; }
+.mention-input { position: relative; }
+.mention-options { position: absolute; z-index: 10; list-style: none; padding: 0; margin: 0; background: #fff; border: 1px solid #ccc; width: 100%; }
+.mention-options li { padding: 4px 8px; cursor: pointer; }
+.mention-options li[aria-selected='true'] { background: #e8eefc; }
+.invitation-list li { margin: 4px 0; }
+.members-table { margin: 8px 0; }
