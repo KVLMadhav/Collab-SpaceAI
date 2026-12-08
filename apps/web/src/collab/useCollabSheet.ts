@@ -144,6 +144,23 @@ export function useCollabSheet(workspaceId: string, sheetId: string, type: Sheet
     },
     [provider],
   );
+  const anchor = useCallback(
+    (path: TextPath, index: number): unknown => {
+      const t = provider ? sharedText(provider.doc, path) : null;
+      return t ? Y.createRelativePositionFromTypeIndex(t, Math.min(index, t.length), -1) : null;
+    },
+    [provider],
+  );
+  const resolve = useCallback(
+    (path: TextPath, rel: unknown): number | null => {
+      const t = provider ? sharedText(provider.doc, path) : null;
+      if (!t || !rel) return null;
+      const pos = Y.createAbsolutePositionFromRelativePosition(rel as Y.RelativePosition, provider!.doc);
+      return pos && pos.type === t ? pos.index : null;
+    },
+    [provider],
+  );
+  const current = useCallback((path: TextPath) => (provider ? (sharedText(provider.doc, path)?.toString() ?? null) : null), [provider]);
   const setFocus = useCallback((focus: AwarenessState['focus']) => provider?.setLocal({ focus }), [provider]);
 
   // Warn before closing the tab with edits the server has not acknowledged.
@@ -156,6 +173,6 @@ export function useCollabSheet(workspaceId: string, sheetId: string, type: Sheet
 
   const problems = useMemo(() => (view && type ? contentProblems(type, view.content) : []), [view, type]);
 
-  return { provider, state, content: view?.content ?? null, sources: view?.sources ?? {}, problems, edit, setText, peers, setCursor, setFocus };
+  return { provider, state, content: view?.content ?? null, sources: view?.sources ?? {}, problems, edit, setText, peers, setCursor, setFocus, anchor, resolve, current };
 }
 

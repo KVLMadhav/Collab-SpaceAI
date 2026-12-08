@@ -28,7 +28,13 @@ function sortKeys(v) {
 // ------------------------------------------------------------------------------------- API process
 let api = null;
 async function startApi() {
-  api = spawn('node', ['--import', 'tsx', 'src/server.ts'], { cwd: 'apps/api', env: { ...process.env, LOG_LEVEL: 'warn' }, stdio: ['ignore', 'inherit', 'inherit'] });
+  api = spawn('node', ['--import', 'tsx', 'src/server.ts'], { cwd: 'apps/api', env: {
+      ...process.env,
+      LOG_LEVEL: 'warn',
+      // Both browsers and the test's own polling share 127.0.0.1, so the per-IP limit (600/min)
+      // would be hit by the test harness itself; real users come from different addresses.
+      RATE_LIMIT_MAX: '5000',
+    }, stdio: ['ignore', 'inherit', 'inherit'] });
   for (let i = 0; i < 100; i++) {
     try {
       if ((await fetch(`${API}/health/ready`)).ok) return;
@@ -77,7 +83,8 @@ const allSaved = async (page) => {
   try {
     await page.getByRole('status').filter({ hasText: 'Live: all changes saved' }).waitFor({ timeout: 15_000 });
   } catch (e) {
-    console.log('status was:', await page.locator('.save-state').allInnerTexts());
+    console.log('status was:', await page.locator('.save-state').allInnerTexts(), 'url:', page.url());
+    console.log('page text:', (await page.locator('body').innerText()).slice(0, 600));
     throw e;
   }
 };

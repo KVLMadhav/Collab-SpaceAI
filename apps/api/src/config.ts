@@ -21,6 +21,8 @@ const envSchema = z
       .enum(['true', 'false'])
       .default('true')
       .transform((v) => v === 'true'),
+    /** General per-IP request limit per minute (shared across instances through Redis). */
+    RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(600),
     LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(10),
     LOGIN_RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().min(1).default(60),
     /** A save seals un-historied head content into an autosave revision after this long (default 10 min). */

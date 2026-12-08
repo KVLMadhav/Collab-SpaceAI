@@ -135,7 +135,16 @@ export function SheetPage() {
   // The server has the last word: a role change or archive applies live, without a reload.
   const canEdit = roleCanEdit && !!st && st.canEdit && st.status !== 'failed';
   const ctx: SheetContext = { workspaceId, sheetId, sheets: all.data ?? [], members: members.data?.items ?? [] };
-  const binding: CollabBinding = { sources: live.sources, setText: live.setText, setCursor: live.setCursor, peers: live.peers, readOnly: !canEdit };
+  const binding: CollabBinding = {
+    sources: live.sources,
+    setText: live.setText,
+    setCursor: live.setCursor,
+    anchor: live.anchor,
+    resolve: live.resolve,
+    current: live.current,
+    peers: live.peers,
+    readOnly: !canEdit,
+  };
 
   async function saveVersion() {
     const parsed = label.trim() ? revisionLabelSchema.safeParse(label) : null;

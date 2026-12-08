@@ -111,7 +111,7 @@ export async function buildApp(deps: Deps, logger: FastifyServerOptions['logger'
   // General per-IP limit shared across instances through Redis. Login has its own stricter limit.
   await app.register(rateLimit, {
     global: true,
-    max: 600,
+    max: deps.config.RATE_LIMIT_MAX,
     timeWindow: '1 minute',
     redis: deps.redis,
     nameSpace: 'rl:global:',

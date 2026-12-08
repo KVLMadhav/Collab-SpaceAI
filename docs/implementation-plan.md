@@ -47,7 +47,7 @@ Acceptance checks:
 3. Restoring a revision creates a new revision and keeps earlier history.
 4. Focus view and cross-sheet links enforce workspace permissions (tests for cross-workspace links).
 
-### Day 3: Real-time editing, presence and recovery (PLANNED)
+### Day 3: Real-time editing, presence and recovery (status in `docs/day-3-report.md`: all four checks PASS; docker compose and multi-instance with browsers NOT TESTED)
 Acceptance checks:
 1. Two clients converge after concurrent edits and after reconnecting (deterministic CRDT convergence tests).
 2. Presence expires and never enters durable content or audit history.
