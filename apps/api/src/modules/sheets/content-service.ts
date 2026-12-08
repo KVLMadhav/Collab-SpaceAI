@@ -9,7 +9,11 @@ import {
   contentByteSize,
   diffContent,
   upgradeSheetContent,
+  normalizeSpans,
   type LinkedSheetDto,
+  type NoteContent,
+  type RichTextContent,
+  type TaskBoardContent,
   type RevisionComparisonDto,
   type RevisionDetailDto,
   type RevisionDto,
@@ -26,6 +30,20 @@ import { recordAudit } from '../audit/service.ts';
 import { authorize } from '../workspace/policy.ts';
 import type { Actor } from '../workspace/service.ts';
 import { loadSheetRow, type SheetRow } from './rows.ts';
+import { resetEpoch } from '../collaboration/store.ts';
+
+/**
+ * Hooks into the real-time layer, set once the collaboration hub exists. They run AFTER the
+ * transaction committed, so live rooms never see a change that was rolled back.
+ */
+export interface CollabHooks {
+  /** A REST save changed the head: merge it into the live document. */
+  afterRestSave(workspaceId: string, sheetId: string, type: SheetType, content: SheetContent, actor: Actor): Promise<void>;
+  /** A restore started a new epoch: replace live documents and reset connected clients. */
+  afterEpochReset(workspaceId: string, sheetId: string, epoch: number): Promise<void>;
+  /** Persist anything this instance still holds in memory for the sheet (before a restore seals the head). */
+  flush(workspaceId: string, sheetId: string): Promise<void>;
+}
 
 interface HeadRow {
   sheet_id: string;
@@ -289,7 +307,126 @@ export function createSheetContentService(pool: pg.Pool, opts: { autosaveInterva
     return sheet;
   }
 
+  let hooks: CollabHooks | null = null;
+
+  /** Remove references the server would reject, so CRDT content can always be persisted. */
+  async function dropInvalidRefs(db: Queryable, workspaceId: string, sheet: SheetRow, previous: SheetContent, content: SheetContent) {
+    const before = new Set(collectSheetRefs(sheet.type, previous));
+    const added = collectSheetRefs(sheet.type, content).filter((r) => !before.has(r));
+    let okRefs = new Set<string>();
+    if (added.length) {
+      const { rows } = await db.query<{ id: string }>('SELECT id FROM sheets WHERE workspace_id = $1 AND id = ANY($2::uuid[]) AND id <> $3', [
+        workspaceId,
+        added,
+        sheet.id,
+      ]);
+      okRefs = new Set(rows.map((r) => r.id));
+    }
+    const refOk = (id: string) => (before.has(id) && id !== sheet.id) || okRefs.has(id);
+    const prevAssignees = new Set(collectAssigneeIds(sheet.type, previous));
+    const newAssignees = collectAssigneeIds(sheet.type, content).filter((a) => !prevAssignees.has(a));
+    let okAssignees = new Set<string>();
+    if (newAssignees.length) {
+      const { rows } = await db.query<{ user_id: string }>(
+        'SELECT user_id FROM workspace_members WHERE workspace_id = $1 AND user_id = ANY($2::uuid[])',
+        [workspaceId, newAssignees],
+      );
+      okAssignees = new Set(rows.map((r) => r.user_id));
+    }
+    const assigneeOk = (id: string) => prevAssignees.has(id) || okAssignees.has(id);
+    if (sheet.type === 'RICH_TEXT') {
+      const c = content as RichTextContent;
+      return {
+        ...c,
+        blocks: c.blocks.map((b) =>
+          'spans' in b
+            ? { ...b, spans: normalizeSpans(b.spans.map((sp) => (sp.link?.kind === 'sheet' && !refOk(sp.link.sheetId) ? { text: sp.text, ...(sp.marks ? { marks: sp.marks } : {}) } : sp))) }
+            : b,
+        ),
+      } as SheetContent;
+    }
+    if (sheet.type === 'NOTE') {
+      const c = content as NoteContent;
+      return { ...c, links: c.links.filter(refOk) };
+    }
+    if (sheet.type === 'TASK_BOARD') {
+      const c = content as TaskBoardContent;
+      return { ...c, tasks: c.tasks.map((t) => ({ ...t, assigneeIds: t.assigneeIds.filter(assigneeOk) })) };
+    }
+    return content;
+  }
+
+  /** Shared write path for REST saves and CRDT snapshots. Caller holds the sheet row lock. */
+  async function writeContent(
+    client: pg.PoolClient,
+    actor: Actor,
+    workspaceId: string,
+    sheet: SheetRow,
+    head: HeadRow,
+    content: SheetContent,
+    opts: { checkpoint?: boolean; label?: string | null },
+  ) {
+    const sheetId = sheet.id;
+    const { rows } = await client.query<{ checksum: string }>('SELECT content_checksum($1::jsonb) AS checksum', [JSON.stringify(content)]);
+    const unchanged = rows[0]!.checksum === head.checksum && head.schema_version === CONTENT_SCHEMA_VERSION;
+    let latest = await latestRevision(client, sheetId);
+    const created: RevisionDto[] = [];
+    if (!unchanged) {
+      const sealed = await maybeSealHead(client, actor, head, latest, false);
+      if (sealed) created.push(sealed);
+      head = await writeHead(client, actor, workspaceId, sheetId, content);
+      await syncLinks(client, actor, workspaceId, sheetId, collectSheetRefs(sheet.type, content));
+    }
+    if (opts.checkpoint) {
+      created.push(
+        await insertRevision(client, {
+          sheetId,
+          content,
+          schemaVersion: CONTENT_SCHEMA_VERSION,
+          createdBy: actor.userId,
+          reason: 'checkpoint',
+          contentVersion: head.version,
+          label: opts.label ?? null,
+        }),
+      );
+      await audit(client, actor, workspaceId, 'sheet.checkpoint_created', sheetId, { contentVersion: head.version, label: opts.label ?? null });
+    }
+    if (created.length) latest = await latestRevision(client, sheetId);
+    return { ...toContent(sheet, head, latest), unchanged: unchanged && !opts.checkpoint, revisionsCreated: created };
+  }
+
   return {
+    setCollabHooks(h: CollabHooks) {
+      hooks = h;
+    },
+
+    /**
+     * Write content materialized from the shared CRDT document to the head (and optionally a named
+     * checkpoint revision). Same snapshot rules, validation and links as a REST save, without a
+     * baseVersion: the CRDT already merged every concurrent edit. References the server would refuse
+     * are dropped (their text stays). Returns null for archived sheets (they are read-only).
+     */
+    async writeFromCollaboration(
+      actor: Actor,
+      workspaceId: string,
+      sheetId: string,
+      raw: SheetContent,
+      opts: { checkpoint?: boolean; label?: string | null } = {},
+    ): Promise<SaveSheetContentResponse | null> {
+      return withTransaction(pool, async (client) => {
+        const sheet = await loadSheetRow(client, workspaceId, sheetId, true);
+        if (sheet.status === 'ARCHIVED') {
+          if (opts.checkpoint) throw conflict('SHEET_ARCHIVED', 'Restore the sheet before saving a version of it');
+          return null;
+        }
+        const head = await loadHead(client, workspaceId, sheetId);
+        const previous = upgradeSheetContent(sheet.type, head.content);
+        const cleaned = await dropInvalidRefs(client, workspaceId, sheet, previous, raw);
+        const content = await validate(client, workspaceId, sheet, previous, cleaned);
+        return writeContent(client, actor, workspaceId, sheet, head, content, opts);
+      });
+    },
+
     async get(actor: Actor, workspaceId: string, sheetId: string): Promise<SheetContentDto> {
       await authorize(pool, actor.userId, workspaceId, 'sheet.read');
       const sheet = await loadSheetRow(pool, workspaceId, sheetId);
@@ -307,38 +444,15 @@ export function createSheetContentService(pool: pg.Pool, opts: { autosaveInterva
         await authorize(client, actor.userId, workspaceId, 'sheet.update');
         // The sheet row lock serialises saves, restores, archive and delete for this sheet.
         const sheet = await lockActiveSheet(client, workspaceId, sheetId, 'editing');
-        let head = await loadHead(client, workspaceId, sheetId);
+        const head = await loadHead(client, workspaceId, sheetId);
         staleCheck(head, body.baseVersion);
         const previous = upgradeSheetContent(sheet.type, head.content);
         const content = await validate(client, workspaceId, sheet, previous, body.content);
-
-        const { rows } = await client.query<{ checksum: string }>('SELECT content_checksum($1::jsonb) AS checksum', [JSON.stringify(content)]);
-        const unchanged = rows[0]!.checksum === head.checksum && head.schema_version === CONTENT_SCHEMA_VERSION;
-        let latest = await latestRevision(client, sheetId);
-        const created: RevisionDto[] = [];
-
-        if (!unchanged) {
-          const sealed = await maybeSealHead(client, actor, head, latest, false);
-          if (sealed) created.push(sealed);
-          head = await writeHead(client, actor, workspaceId, sheetId, content);
-          await syncLinks(client, actor, workspaceId, sheetId, collectSheetRefs(sheet.type, content));
-        }
-        if (body.checkpoint) {
-          created.push(
-            await insertRevision(client, {
-              sheetId,
-              content,
-              schemaVersion: CONTENT_SCHEMA_VERSION,
-              createdBy: actor.userId,
-              reason: 'checkpoint',
-              contentVersion: head.version,
-              label: body.label ?? null,
-            }),
-          );
-          await audit(client, actor, workspaceId, 'sheet.checkpoint_created', sheetId, { contentVersion: head.version, label: body.label ?? null });
-        }
-        if (created.length) latest = await latestRevision(client, sheetId);
-        return { ...toContent(sheet, head, latest), unchanged: unchanged && !body.checkpoint, revisionsCreated: created };
+        const res = await writeContent(client, actor, workspaceId, sheet, head, content, { checkpoint: body.checkpoint, label: body.label ?? null });
+        return { res, type: sheet.type, content };
+      }).then(async ({ res, type, content }) => {
+        if (!res.unchanged) await hooks?.afterRestSave(workspaceId, sheetId, type, content, actor).catch(() => {});
+        return res;
       });
     },
 
@@ -391,7 +505,11 @@ export function createSheetContentService(pool: pg.Pool, opts: { autosaveInterva
 
     /** Restore = write the old content as a NEW head version and a NEW revision. History is never rewritten. */
     async restore(actor: Actor, workspaceId: string, sheetId: string, revisionId: string, baseVersion: number): Promise<SaveSheetContentResponse> {
-      return withTransaction(pool, async (client) => {
+      await authorize(pool, actor.userId, workspaceId, 'sheet.update');
+      // Persist live edits held in memory first, so sealing the head below includes them.
+      await hooks?.flush(workspaceId, sheetId).catch(() => {});
+      let newEpoch: number | null = null;
+      const result = await withTransaction(pool, async (client) => {
         await authorize(client, actor.userId, workspaceId, 'sheet.update');
         const sheet = await lockActiveSheet(client, workspaceId, sheetId, 'restoring a revision of');
         const rev = await loadRevision(client, sheetId, revisionId);
@@ -420,8 +538,13 @@ export function createSheetContentService(pool: pg.Pool, opts: { autosaveInterva
           newRevisionNumber: restored.number,
           contentVersion: head.version,
         });
+        // New collaboration epoch: the live document becomes exactly the restored content, and
+        // updates from the old epoch (for example an offline client) can no longer be applied.
+        newEpoch = await resetEpoch(client, workspaceId, sheetId, sheet.type, content);
         return { ...toContent(sheet, head, await latestRevision(client, sheetId)), unchanged: false, revisionsCreated: created };
       });
+      if (newEpoch !== null) await hooks?.afterEpochReset(workspaceId, sheetId, newEpoch).catch(() => {});
+      return result;
     },
 
     async links(actor: Actor, workspaceId: string, sheetId: string): Promise<{ outgoing: LinkedSheetDto[]; backlinks: LinkedSheetDto[] }> {

@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import type { PresenceEntryDto } from '@collab/shared';
 import { Link, NavLink, Outlet, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom';
 import { can, SHEET_TYPES, sheetTitleSchema, type SheetDto, type SheetType, type WorkspaceDto } from '@collab/shared';
 import { client } from '../api.ts';
@@ -167,6 +168,7 @@ export function WorkspacePage() {
             </form>
           )}
           {!canEdit && <p className="meta">You have read-only access to this workspace.</p>}
+          <OnlineNow workspaceId={ws.data.id} sheets={active.data?.items ?? []} />
         </aside>
       )}
       <section className="page">
@@ -211,5 +213,41 @@ export function WorkspaceOverview() {
         </ul>
       )}
     </div>
+  );
+}
+
+/**
+ * Who is online in this workspace and which sheet they have open. Polled every 10 s from the
+ * server's expiring presence (Redis); display names only.
+ */
+function OnlineNow({ workspaceId, sheets }: { workspaceId: string; sheets: SheetDto[] }) {
+  const [items, setItems] = useState<PresenceEntryDto[]>([]);
+  useEffect(() => {
+    let stop = false;
+    const load = () =>
+      client
+        .presence(workspaceId)
+        .then((r) => !stop && setItems(r.items))
+        .catch(() => {});
+    void load();
+    const t = setInterval(load, 10_000);
+    return () => {
+      stop = true;
+      clearInterval(t);
+    };
+  }, [workspaceId]);
+  if (items.length === 0) return null;
+  return (
+    <section aria-label="Online now">
+      <h3>Online now</h3>
+      <ul className="presence-list">
+        {items.map((p) => (
+          <li key={p.userId}>
+            <span className="peer-dot" style={{ background: p.color }} aria-hidden="true" /> {p.displayName}
+            {p.sheetIds.length > 0 && <span className="meta"> · {p.sheetIds.map((id) => sheets.find((s) => s.id === id)?.title ?? 'a sheet').join(', ')}</span>}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

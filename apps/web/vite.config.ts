@@ -8,7 +8,8 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
-    proxy: { '/api': { target: process.env.API_URL ?? 'http://127.0.0.1:4000', changeOrigin: false } },
+    // ws: true also proxies the real-time WebSocket (/api/v1/collab/...).
+    proxy: { '/api': { target: process.env.API_URL ?? 'http://127.0.0.1:4000', changeOrigin: false, ws: true } },
   },
   test: { environment: 'jsdom', setupFiles: ['./src/test-setup.ts'] },
 });

@@ -1,14 +1,15 @@
 // Day 2 browser check against the REAL running stack (API + Vite dev server + Postgres + Redis).
 // Usage: CHROME_PATH=/usr/bin/google-chrome WEB_URL=http://localhost:5173 node apps/web/e2e/day2.mjs
-// Two tabs of the SAME user are used to prove the stale-save conflict. This is not a real-time
-// collaboration test: live merging arrives on Day 3.
+// Day 3 update: sheets now save live through the real-time layer, so the Day 2 "stale save from a
+// second tab" conflict no longer happens; that step now checks that two tabs converge instead.
+// The REST 409 STALE_VERSION path is still covered by apps/api/test/content.test.ts.
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 
 const WEB = process.env.WEB_URL ?? 'http://localhost:5173';
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome', args: ['--no-sandbox'] });
 const step = (m) => console.log(`PASS ${m}`);
-const saved = (page) => page.getByRole('status').filter({ hasText: 'All changes saved' }).waitFor();
+const saved = (page) => page.getByRole('status').filter({ hasText: 'Live: all changes saved' }).waitFor();
 try {
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -79,21 +80,21 @@ try {
   await page.getByRole('heading', { name: 'Day 2 Team: overview' }).waitFor();
   step('focus view hides the sidebar, survives reload, and Escape returns to the overview');
 
-  // Two tabs on the same sheet: the second tab's save is based on a stale version.
+  // Two tabs on the same sheet: since Day 3 both edits merge instead of conflicting.
   const a = page;
   const b = await context.newPage();
   await a.goto(planUrl);
   await b.goto(planUrl);
   await a.getByLabel('Block 1 text').waitFor();
   await b.getByLabel('Block 1 text').waitFor();
-  await a.getByLabel('Block 1 text').fill('Tab A wins');
+  await a.getByLabel('Block 1 text').fill('Tab A');
+  await b.waitForFunction(() => document.querySelector('[aria-label="Block 1 text"]').value === 'Tab A');
+  await b.getByLabel('Block 1 text').press('End');
+  await b.getByLabel('Block 1 text').pressSequentially(' and tab B');
+  await a.waitForFunction(() => document.querySelector('[aria-label="Block 1 text"]').value === 'Tab A and tab B');
   await saved(a);
-  await b.getByLabel('Block 1 text').fill('Tab B is stale');
-  await b.getByText(/Someone saved a newer version/).waitFor();
-  await b.getByRole('button', { name: /Load their version/ }).click();
-  await b.getByRole('status').filter({ hasText: 'All changes saved' }).waitFor();
-  assert.equal(await b.getByLabel('Block 1 text').inputValue(), 'Tab A wins');
-  step('a stale save from a second tab gets a conflict instead of overwriting; loading theirs shows tab A content');
+  await saved(b);
+  step('two tabs on the same sheet merge live (no stale-save conflict since Day 3)');
 
   await a.goto(planUrl.replace(/s\/[0-9a-f-]+/, 's/00000000-0000-4000-8000-000000000000'));
   await a.getByRole('alert').getByText(/not found, or you do not have access/i).waitFor();

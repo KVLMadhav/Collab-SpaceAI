@@ -88,6 +88,8 @@ export function identityRoutes(identity: IdentityService) {
     r.post('/auth/logout', { preHandler: app.requireAuth, schema: { tags: ['auth'] } }, async (req, reply) => {
       const auth = authOf(req);
       await identity.logout(auth.sessionId, auth.userId, requestMeta(req));
+      // Sockets opened with this session close now, not at the next periodic recheck.
+      app.collab.notifyAuthChange({ workspaceId: '*', sessionId: auth.sessionId });
       clearSessionCookies(reply);
       return reply.code(204).send();
     });

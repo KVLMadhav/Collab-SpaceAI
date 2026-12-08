@@ -5,10 +5,12 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { SHEET_CONTENT_REGISTRY, type SheetType, type WorkspaceRole } from '@collab/shared';
 import { WorkspaceOverview, WorkspacePage } from './pages/WorkspacePage.tsx';
 import { SheetPage } from './pages/SheetPage.tsx';
+import { installFakeCollab } from './test-collab.ts';
 
-// Component tests against an in-memory fake of the API (stubbed fetch). They prove the screens
-// send the right requests and render the right states; they do NOT prove the backend works
-// (apps/api tests do) and they are not a two-browser collaboration test (Day 3).
+// Component tests against an in-memory fake of the API (stubbed fetch) and of the real-time server
+// (src/test-collab.ts, a stubbed WebSocket speaking the real protocol with real Yjs documents). They
+// prove the screens send the right edits and render the right states; they do NOT prove the backend
+// works (apps/api tests do) and they are not a two-browser test (apps/web/e2e/day3.mjs is).
 
 const W = '11111111-1111-4111-8111-111111111111';
 const ME = '22222222-2222-4222-8222-222222222222';
@@ -38,6 +40,10 @@ function fakeServer(opts: { role?: WorkspaceRole; putStatus?: number; missing?: 
   }));
   const versions = new Map(sheets.map((s) => [s.id, 3]));
   const contents = new Map<string, unknown>(sheets.map((s) => [s.id, SHEET_CONTENT_REGISTRY[s.type].empty()]));
+  const live = installFakeCollab((sheetId) => {
+    const sh = sheets.find((x) => x.id === sheetId);
+    return sh && !opts.missing ? { type: sh.type, content: contents.get(sheetId) as never } : null;
+  }, { canEdit: (opts.role ?? 'EDITOR') !== 'VIEWER' });
   const revision = (sheetId: string, n: number) => ({
     id: id(900 + n),
     number: n,
@@ -84,6 +90,7 @@ function fakeServer(opts: { role?: WorkspaceRole; putStatus?: number; missing?: 
       calls.push({ method, url, body });
       const path = url.split('?')[0]!;
       if (path === `/workspaces/${W}`) return json(200, { id: W, name: 'Team', role: opts.role ?? 'EDITOR', memberCount: 2, createdAt: '', updatedAt: '' });
+      if (path === `/workspaces/${W}/presence`) return json(200, { items: [] });
       if (path === `/workspaces/${W}/members`) return json(200, { items: [{ userId: ME, email: 'me@x.test', displayName: 'Me', role: 'EDITOR', joinedAt: '' }] });
       if (path === `/workspaces/${W}/sheets`) {
         const status = new URL(`http://x${url}`).searchParams.get('status') ?? 'ACTIVE';
@@ -102,6 +109,7 @@ function fakeServer(opts: { role?: WorkspaceRole; putStatus?: number; missing?: 
         contents.set(sheetId, body.content);
         return json(200, { ...contentDto(sheetId), unchanged: false, revisionsCreated: [] });
       }
+      if (rest === '/checkpoint' && method === 'POST') return json(200, { ...contentDto(sheetId), unchanged: false, revisionsCreated: [revision(sheetId, 3)] });
       if (rest === '/links') return json(200, { outgoing: [], backlinks: [{ id: id(5), title: 'NOTE sheet', type: 'NOTE', status: 'ACTIVE' }] });
       if (rest === '/revisions') return json(200, { items: [revision(sheetId, 2), revision(sheetId, 1)], nextCursor: null });
       const rev = /^\/revisions\/([^/]+)(\/compare|\/restore)?$/.exec(rest);
@@ -121,6 +129,7 @@ function fakeServer(opts: { role?: WorkspaceRole; putStatus?: number; missing?: 
         if (rev[2] === '/restore') {
           versions.set(sheetId, versions.get(sheetId)! + 1);
           contents.set(sheetId, { schemaVersion: 2, text: 'restored text', links: [] });
+          live.reset(sheetId, { schemaVersion: 2, text: 'restored text', links: [] });
           return json(200, { ...contentDto(sheetId), unchanged: false, revisionsCreated: [revision(sheetId, 3)] });
         }
         return json(200, { ...revision(sheetId, n), content: { schemaVersion: 2, text: 'old text', links: [] } });
@@ -128,7 +137,7 @@ function fakeServer(opts: { role?: WorkspaceRole; putStatus?: number; missing?: 
       return err(404, 'NOT_FOUND', 'Route not found');
     }),
   );
-  return { calls, contents, versions, puts: () => calls.filter((c) => c.method === 'PUT') };
+  return { calls, contents, versions, live, puts: () => calls.filter((c) => c.method === 'PUT') };
 }
 
 function Where() {
@@ -151,11 +160,10 @@ function renderAt(path: string) {
 }
 
 const sheetUrl = (n: number, q = '') => `/w/${W}/s/${id(n)}${q}`;
-const saveNow = async () => {
-  const btn = await screen.findByRole('button', { name: 'Save now' });
-  await waitFor(() => expect(btn).toBeEnabled());
-  await userEvent.click(btn);
-};
+/** Wait until the live connection reports every local edit as acknowledged. */
+const allSaved = async () => expect(await screen.findByText('Live: all changes saved')).toBeInTheDocument();
+/** Content the (fake) real-time server holds for a sheet. */
+const serverContent = <T,>(srv: { live: { content: (id: string) => unknown } }, n: number) => srv.live.content(id(n)) as T;
 
 afterEach(() => {
   cleanup();
@@ -171,13 +179,11 @@ describe('sheet editors save validated content with stable IDs', () => {
     const preview = document.querySelector('.rich-text h3')!; // H2 in the editor is an <h3> in the page
     expect(preview).toHaveTextContent('Plan for Friday');
     expect(preview.querySelector('strong')).toHaveTextContent('Friday');
-    await saveNow();
-    await waitFor(() => expect(srv.puts()).toHaveLength(1));
-    const put = srv.puts()[0]!.body as { baseVersion: number; content: { blocks: { id: string; spans: unknown }[] } };
-    expect(put.baseVersion).toBe(3);
-    expect(put.content.blocks[0]!.spans).toEqual([{ text: 'Plan for ' }, { text: 'Friday', marks: ['bold'] }]);
-    expect(put.content.blocks[0]!.id).toMatch(/^[0-9a-f-]{36}$/);
-    expect(await screen.findByText(/All changes saved/)).toBeInTheDocument();
+    await allSaved();
+    const doc = serverContent<{ blocks: { id: string; spans: unknown }[] }>(srv, 1);
+    expect(doc.blocks[0]!.spans).toEqual([{ text: 'Plan for ' }, { text: 'Friday', marks: ['bold'] }]);
+    expect(doc.blocks[0]!.id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(srv.puts()).toHaveLength(0); // live edits go through the real-time connection, not PUT
   });
 
   it('TABLE: adds a number column and row, saves a typed cell', async () => {
@@ -187,9 +193,8 @@ describe('sheet editors save validated content with stable IDs', () => {
     await userEvent.selectOptions(screen.getByLabelText('Column 1 type'), 'number');
     await userEvent.click(screen.getByRole('button', { name: 'Add row' }));
     fireEvent.change(screen.getByLabelText('Row 1 Column 1'), { target: { value: '42' } });
-    await saveNow();
-    await waitFor(() => expect(srv.puts().length).toBeGreaterThan(0));
-    const content = srv.puts().at(-1)!.body as { content: { columns: { id: string; type: string }[]; rows: { cells: Record<string, unknown> }[] } };
+    await allSaved();
+    const content = { content: serverContent<{ columns: { id: string; type: string }[]; rows: { cells: Record<string, unknown> }[] }>(srv, 2) };
     const col = content.content.columns[0]!;
     expect(col.type).toBe('number');
     expect(content.content.rows[0]!.cells[col.id]).toBe(42);
@@ -202,9 +207,8 @@ describe('sheet editors save validated content with stable IDs', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Add task to To do' }));
     await userEvent.click(screen.getByRole('checkbox', { name: 'Me' }));
     fireEvent.change(screen.getByLabelText('Due'), { target: { value: '2027-01-15' } });
-    await saveNow();
-    await waitFor(() => expect(srv.puts().length).toBeGreaterThan(0));
-    const board = (srv.puts().at(-1)!.body as { content: { tasks: { assigneeIds: string[]; dueDate: string; columnId: string }[]; columns: { id: string }[] } }).content;
+    await allSaved();
+    const board = serverContent<{ tasks: { assigneeIds: string[]; dueDate: string; columnId: string }[]; columns: { id: string }[] }>(srv, 3);
     expect(board.tasks[0]).toMatchObject({ assigneeIds: [ME], dueDate: '2027-01-15', columnId: board.columns[0]!.id });
   });
 
@@ -217,9 +221,8 @@ describe('sheet editors save validated content with stable IDs', () => {
     await userEvent.selectOptions(screen.getByLabelText('To'), 'Shape 2');
     await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
     expect(screen.getByRole('img', { name: 'Diagram with 2 shapes' })).toBeInTheDocument();
-    await saveNow();
-    await waitFor(() => expect(srv.puts().length).toBeGreaterThan(0));
-    const d = (srv.puts().at(-1)!.body as { content: { nodes: { id: string }[]; edges: { from: string; to: string }[] } }).content;
+    await allSaved();
+    const d = serverContent<{ nodes: { id: string }[]; edges: { from: string; to: string }[] }>(srv, 4);
     expect(d.edges[0]).toMatchObject({ from: d.nodes[0]!.id, to: d.nodes[1]!.id });
   });
 
@@ -229,32 +232,36 @@ describe('sheet editors save validated content with stable IDs', () => {
     fireEvent.change(await screen.findByLabelText('Note'), { target: { value: 'Retro notes' } });
     await userEvent.selectOptions(screen.getByLabelText('Link a sheet'), 'TABLE sheet');
     await userEvent.click(screen.getByRole('button', { name: 'Add link' }));
-    await saveNow();
-    await waitFor(() => expect(srv.puts().length).toBeGreaterThan(0));
-    expect(srv.puts().at(-1)!.body).toMatchObject({ content: { text: 'Retro notes', links: [id(2)] } });
+    await allSaved();
+    expect(serverContent(srv, 5)).toMatchObject({ text: 'Retro notes', links: [id(2)] });
     expect(within(screen.getByRole('region', { name: 'Links' })).getByRole('link', { name: 'NOTE sheet' })).toBeInTheDocument(); // backlink from the server
   });
 });
 
 describe('save states', () => {
-  it('shows a conflict with both choices when the server answers 409 STALE_VERSION', async () => {
-    fakeServer({ putStatus: 409 });
+  it('shows the connection state, keeps edits while disconnected, and sends them after reconnecting', async () => {
+    const srv = fakeServer();
     renderAt(sheetUrl(5));
-    fireEvent.change(await screen.findByLabelText('Note'), { target: { value: 'mine' } });
-    await saveNow();
-    const alert = await screen.findByText(/Someone saved a newer version \(edit 9\)/);
-    expect(within(alert).getByRole('button', { name: /load their version/i })).toBeInTheDocument();
-    expect(within(alert).getByRole('button', { name: /keep mine/i })).toBeInTheDocument();
-    expect(screen.getByLabelText('Note')).toHaveValue('mine'); // the draft is kept
+    await allSaved();
+    srv.live.dropAll();
+    expect(await screen.findByText(/^Reconnecting/)).toBeInTheDocument();
+    srv.live.holdAcks(true);
+    fireEvent.change(screen.getByLabelText('Note'), { target: { value: 'written while disconnected' } });
+    expect(screen.getByLabelText('Note')).toHaveValue('written while disconnected'); // kept locally
+    srv.live.holdAcks(false);
+    await waitFor(() => expect(serverContent<{ text: string }>(srv, 5).text).toBe('written while disconnected'), { timeout: 3000 });
+    await allSaved();
   });
 
-  it('does not send invalid content; explains why', async () => {
+  it('content that breaks a rule is flagged (and repaired when stored) instead of blocking typing', async () => {
     const srv = fakeServer();
     renderAt(sheetUrl(2));
     await userEvent.click(await screen.findByRole('button', { name: 'Add column' }));
     fireEvent.change(screen.getByLabelText('Column 1 name'), { target: { value: '   ' } });
-    expect(await screen.findByText(/^Not saved: /)).toBeInTheDocument();
-    expect(srv.puts()).toHaveLength(0);
+    expect(await screen.findByText(/^Will be fixed when saved: /)).toBeInTheDocument();
+    await allSaved();
+    // The server-side storage materialization fills the required name.
+    expect(serverContent<{ columns: { name: string }[] }>(srv, 2).columns[0]!.name).toBe('Untitled');
   });
 
   it('a viewer gets a read-only view without editing controls', async () => {
@@ -321,15 +328,30 @@ describe('version history', () => {
     await waitFor(() => expect(srv.calls.some((c) => c.method === 'POST' && c.url.endsWith(`/revisions/${id(902)}/restore`))).toBe(true));
     expect(srv.calls.find((c) => c.url.endsWith('/restore'))!.body).toEqual({ baseVersion: 3 });
     expect(await screen.findByText(/Restored revision 2 as a new revision/)).toBeInTheDocument();
-    expect(screen.getByLabelText('Note')).toHaveValue('restored text');
+    // The live document is replaced (new epoch) and the editor shows the restored text.
+    await waitFor(() => expect(screen.getByLabelText('Note')).toHaveValue('restored text'));
   });
 
-  it('blocks restore while there are unsaved edits', async () => {
-    fakeServer();
+  it('blocks restore while edits are not yet acknowledged by the server', async () => {
+    const srv = fakeServer();
     renderAt(sheetUrl(5, '?history=1'));
+    await allSaved();
+    srv.live.holdAcks(true);
     fireEvent.change(await screen.findByLabelText('Note'), { target: { value: 'unsaved' } });
+    expect(await screen.findByText('Live: saving…')).toBeInTheDocument();
     await userEvent.click(await screen.findByRole('button', { name: /#2/ }));
     expect(await screen.findByRole('button', { name: 'Restore this version' })).toBeDisabled();
-    expect(screen.getByText(/Save or discard your unsaved changes/)).toBeInTheDocument();
+    expect(screen.getByText(/Wait until your changes are saved/)).toBeInTheDocument();
+  });
+
+  it('"Save version" asks the server for a checkpoint of the shared document', async () => {
+    const srv = fakeServer();
+    renderAt(sheetUrl(5));
+    await allSaved();
+    await userEvent.type(screen.getByLabelText('Version name'), 'Milestone');
+    await userEvent.click(screen.getByRole('button', { name: 'Save version' }));
+    await waitFor(() => expect(srv.calls.some((c) => c.method === 'POST' && c.url.endsWith('/checkpoint'))).toBe(true));
+    expect(srv.calls.find((c) => c.url.endsWith('/checkpoint'))!.body).toEqual({ label: 'Milestone' });
+    expect(await screen.findByText('Saved version 3')).toBeInTheDocument();
   });
 });

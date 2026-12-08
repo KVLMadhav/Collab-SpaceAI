@@ -73,7 +73,12 @@ export function workspaceRoutes(workspaces: WorkspaceService) {
     r.patch(
       '/workspaces/:workspaceId/members/:userId',
       { schema: { tags, params: memberParams, body: updateMemberBody, response: { 200: memberResult } } },
-      async (req) => workspaces.changeRole(actorOf(req), req.params.workspaceId, req.params.userId, req.body.role),
+      async (req) => {
+        const res = await workspaces.changeRole(actorOf(req), req.params.workspaceId, req.params.userId, req.body.role);
+        // Live connections of that member are downgraded (or upgraded) before this response is sent.
+        app.collab.notifyAuthChange({ workspaceId: req.params.workspaceId, userId: req.params.userId });
+        return res;
+      },
     );
 
     r.delete(
@@ -81,6 +86,7 @@ export function workspaceRoutes(workspaces: WorkspaceService) {
       { schema: { tags, params: memberParams } },
       async (req, reply) => {
         await workspaces.removeMember(actorOf(req), req.params.workspaceId, req.params.userId);
+        app.collab.notifyAuthChange({ workspaceId: req.params.workspaceId, userId: req.params.userId });
         return reply.code(204).send();
       },
     );

@@ -9,7 +9,7 @@ describe('migrations', () => {
     try {
       expect(await migrate(pool)).toEqual([]);
       const { rows } = await pool.query('SELECT name FROM schema_migrations ORDER BY name');
-      expect(rows.map((r) => r.name)).toEqual(['0001_foundation.sql', '0002_sheet_content_history.sql']);
+      expect(rows.map((r) => r.name)).toEqual(['0001_foundation.sql', '0002_sheet_content_history.sql', '0003_collaboration.sql']);
     } finally {
       await pool.end();
     }

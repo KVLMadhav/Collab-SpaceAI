@@ -1,6 +1,7 @@
 import type {
   ErrorBody,
   MemberDto,
+  PresenceEntryDto,
   RevisionComparisonDto,
   RevisionDetailDto,
   RevisionDto,
@@ -26,7 +27,8 @@ export class ApiError extends Error {
 }
 
 let refreshing: Promise<boolean> | null = null;
-async function tryRefresh(): Promise<boolean> {
+/** One shared silent session refresh (also used by the real-time connection). */
+export async function tryRefresh(): Promise<boolean> {
   refreshing ??= fetch('/api/v1/auth/refresh', { method: 'POST', credentials: 'same-origin' })
     .then((r) => r.ok)
     .catch(() => false)
@@ -102,5 +104,9 @@ export const client = {
     api<RevisionComparisonDto>('GET', `/workspaces/${id}/sheets/${sheetId}/revisions/${revisionId}/compare?to=current`),
   restoreRevision: (id: string, sheetId: string, revisionId: string, baseVersion: number) =>
     api<SaveSheetContentResponse>('POST', `/workspaces/${id}/sheets/${sheetId}/revisions/${revisionId}/restore`, { baseVersion }),
+  /** Named version built by the server from the shared real-time document. */
+  checkpoint: (id: string, sheetId: string, label?: string) =>
+    api<SaveSheetContentResponse>('POST', `/workspaces/${id}/sheets/${sheetId}/checkpoint`, label ? { label } : {}),
+  presence: (id: string) => api<{ items: PresenceEntryDto[] }>('GET', `/workspaces/${id}/presence`),
   links: (id: string, sheetId: string) => api<SheetLinksDto>('GET', `/workspaces/${id}/sheets/${sheetId}/links`),
 };
