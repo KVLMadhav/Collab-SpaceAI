@@ -63,6 +63,51 @@ const matrix: Row[] = [
     { OWNER: 200, ADMIN: 200, EDITOR: 200, COMMENTER: 403, VIEWER: 403 },
   ],
   [
+    'read sheet content, revisions and links',
+    async (c) => {
+      for (const path of ['content', 'revisions', 'links']) {
+        const res = await c.req('GET', `/api/v1/workspaces/${wsA}/sheets/${sheetA}/${path}`);
+        if (res.statusCode !== 200) return res.statusCode;
+      }
+      return 200;
+    },
+    ALL_OK,
+  ],
+  [
+    'save sheet content',
+    async (c) => {
+      const url = `/api/v1/workspaces/${wsA}/sheets/${sheetA}/content`;
+      const { version } = (await c.req('GET', url)).json();
+      return (await c.req('PUT', url, { baseVersion: version, content: { schemaVersion: 2, text: `edit ${randomUUID()}`, links: [] } })).statusCode;
+    },
+    { OWNER: 200, ADMIN: 200, EDITOR: 200, COMMENTER: 403, VIEWER: 403 },
+  ],
+  [
+    'restore a revision',
+    async (c) => {
+      const url = `/api/v1/workspaces/${wsA}/sheets/${sheetA}`;
+      const { version } = (await c.req('GET', `${url}/content`)).json();
+      const first = (await c.req('GET', `${url}/revisions?limit=100`)).json().items.at(-1);
+      return (await c.req('POST', `${url}/revisions/${first.id}/restore`, { baseVersion: version })).statusCode;
+    },
+    { OWNER: 200, ADMIN: 200, EDITOR: 200, COMMENTER: 403, VIEWER: 403 },
+  ],
+  [
+    'duplicate sheet',
+    async (c) => (await c.req('POST', `/api/v1/workspaces/${wsA}/sheets/${sheetA}/duplicate`, {})).statusCode,
+    { OWNER: 201, ADMIN: 201, EDITOR: 201, COMMENTER: 403, VIEWER: 403 },
+  ],
+  [
+    'permanently delete an archived sheet',
+    async (c) => {
+      const owner = users.OWNER.client;
+      const id = (await owner.req('POST', `/api/v1/workspaces/${wsA}/sheets`, { type: 'NOTE', title: 'doomed' })).json().id;
+      await owner.req('POST', `/api/v1/workspaces/${wsA}/sheets/${id}/archive`);
+      return (await c.req('DELETE', `/api/v1/workspaces/${wsA}/sheets/${id}`)).statusCode;
+    },
+    { OWNER: 204, ADMIN: 204, EDITOR: 403, COMMENTER: 403, VIEWER: 403 },
+  ],
+  [
     'rename workspace',
     async (c) => (await c.req('PATCH', `/api/v1/workspaces/${wsA}`, { name: 'Team A' })).statusCode,
     { OWNER: 200, ADMIN: 200, EDITOR: 403, COMMENTER: 403, VIEWER: 403 },
@@ -111,6 +156,12 @@ describe('workspace boundary: guessed IDs reveal nothing', () => {
     expect((await o.req('PATCH', `/api/v1/workspaces/${wsA}/sheets/${sheetA}`, { title: 'pwn' })).statusCode).toBe(404);
     expect((await o.req('POST', `/api/v1/workspaces/${wsA}/sheets/${sheetA}/archive`)).statusCode).toBe(404);
     expect((await o.req('GET', `/api/v1/workspaces/${wsA}/members`)).statusCode).toBe(404);
+    for (const path of ['content', 'revisions', 'links']) {
+      expect((await o.req('GET', `/api/v1/workspaces/${wsA}/sheets/${sheetA}/${path}`)).statusCode).toBe(404);
+    }
+    expect((await o.req('PUT', `/api/v1/workspaces/${wsA}/sheets/${sheetA}/content`, { baseVersion: 1, content: { schemaVersion: 2, text: 'x', links: [] } })).statusCode).toBe(404);
+    expect((await o.req('POST', `/api/v1/workspaces/${wsA}/sheets/${sheetA}/duplicate`, {})).statusCode).toBe(404);
+    expect((await o.req('DELETE', `/api/v1/workspaces/${wsA}/sheets/${sheetA}`)).statusCode).toBe(404);
   });
 
   it("a member of A cannot reach B's sheet by putting its ID under A's path", async () => {
