@@ -31,6 +31,60 @@ import { authorize } from '../workspace/policy.ts';
 import type { Actor } from '../workspace/service.ts';
 import { loadSheetRow, type SheetRow } from './rows.ts';
 import { resetEpoch } from '../collaboration/store.ts';
+import { enqueue, noKick, type OutboxKicker } from '../notification/outbox.ts';
+
+/**
+ * Day 4: task assignment history and notifications, hooked into the ONE shared write path (REST
+ * saves, live-editing snapshots, restores). Assignees live in the task board content; here we diff
+ * old and new assignees per task, append history rows and, in the same transaction, outbox events
+ * for new assignments. A retried save with the same content has no diff, so it adds nothing.
+ *
+ * Live edits reach this point with the head snapshot (up to COLLAB_SNAPSHOT_MAX_WAIT_MS later),
+ * credited to the last person who edited in that window.
+ */
+export async function recordAssignments(
+  db: Queryable,
+  actor: Actor,
+  workspaceId: string,
+  sheetId: string,
+  type: SheetType,
+  before: SheetContent,
+  after: SheetContent,
+  contentVersion: number,
+  source: 'live' | 'rest' | 'restore',
+): Promise<number> {
+  if (type !== 'TASK_BOARD') return 0;
+  const prev = new Map((before as TaskBoardContent).tasks.map((t) => [t.id, new Set(t.assigneeIds)]));
+  const next = new Map((after as TaskBoardContent).tasks.map((t) => [t.id, t]));
+  let events = 0;
+  const add = async (taskId: string, userId: string, action: 'assigned' | 'unassigned', title: string) => {
+    const { rows } = await db.query<{ id: string }>(
+      `INSERT INTO task_assignment_events (workspace_id, sheet_id, task_id, user_id, action, actor_id, source, content_version)
+       SELECT $1, $2, $3, $4, $5, $6, $7, $8 WHERE EXISTS (SELECT 1 FROM users WHERE id = $4) RETURNING id::text`,
+      [workspaceId, sheetId, taskId, userId, action, actor.userId, source, contentVersion],
+    );
+    if (!rows[0]) return;
+    events++;
+    if (action === 'assigned' && source !== 'restore' && userId !== actor.userId) {
+      await enqueue(db, `task.assigned:${rows[0].id}`, {
+        type: 'task.assigned',
+        workspaceId,
+        payload: { sheetId, taskId, taskTitle: title, userId, actorId: actor.userId, assignmentEventId: rows[0].id },
+      });
+    }
+  };
+  for (const [taskId, task] of next) {
+    const old = prev.get(taskId) ?? new Set<string>();
+    for (const u of task.assigneeIds) if (!old.has(u)) await add(taskId, u, 'assigned', task.title);
+    for (const u of old) if (!task.assigneeIds.includes(u)) await add(taskId, u, 'unassigned', task.title);
+  }
+  // A deleted task unassigns everyone on it.
+  for (const [taskId, old] of prev) {
+    if (next.has(taskId)) continue;
+    for (const u of old) await add(taskId, u, 'unassigned', '');
+  }
+  return events;
+}
 
 /**
  * Hooks into the real-time layer, set once the collaboration hub exists. They run AFTER the
@@ -167,6 +221,14 @@ export async function syncLinks(db: Queryable, actor: Actor, workspaceId: string
 }
 
 export function createSheetContentService(pool: pg.Pool, opts: { autosaveIntervalMs: number }) {
+  let kicker: OutboxKicker = noKick;
+  let assigned = false;
+  /** After a write committed: let the outbox worker deliver new assignment events soon. */
+  const afterWrite = () => {
+    if (!assigned) return;
+    assigned = false;
+    kicker.kick();
+  };
   function audit(db: Queryable, actor: Actor, workspaceId: string, action: string, sheetId: string, metadata = {}) {
     return recordAudit(db, {
       action,
@@ -364,9 +426,10 @@ export function createSheetContentService(pool: pg.Pool, opts: { autosaveInterva
     sheet: SheetRow,
     head: HeadRow,
     content: SheetContent,
-    opts: { checkpoint?: boolean; label?: string | null },
+    opts: { checkpoint?: boolean; label?: string | null; source: 'live' | 'rest' },
   ) {
     const sheetId = sheet.id;
+    const before = upgradeSheetContent(sheet.type, head.content);
     const { rows } = await client.query<{ checksum: string }>('SELECT content_checksum($1::jsonb) AS checksum', [JSON.stringify(content)]);
     const unchanged = rows[0]!.checksum === head.checksum && head.schema_version === CONTENT_SCHEMA_VERSION;
     let latest = await latestRevision(client, sheetId);
@@ -376,6 +439,7 @@ export function createSheetContentService(pool: pg.Pool, opts: { autosaveInterva
       if (sealed) created.push(sealed);
       head = await writeHead(client, actor, workspaceId, sheetId, content);
       await syncLinks(client, actor, workspaceId, sheetId, collectSheetRefs(sheet.type, content));
+      if (await recordAssignments(client, actor, workspaceId, sheetId, sheet.type, before, content, head.version, opts.source)) assigned = true;
     }
     if (opts.checkpoint) {
       created.push(
@@ -398,6 +462,10 @@ export function createSheetContentService(pool: pg.Pool, opts: { autosaveInterva
   return {
     setCollabHooks(h: CollabHooks) {
       hooks = h;
+    },
+
+    setOutboxKicker(k: OutboxKicker) {
+      kicker = k;
     },
 
     /**
@@ -423,8 +491,8 @@ export function createSheetContentService(pool: pg.Pool, opts: { autosaveInterva
         const previous = upgradeSheetContent(sheet.type, head.content);
         const cleaned = await dropInvalidRefs(client, workspaceId, sheet, previous, raw);
         const content = await validate(client, workspaceId, sheet, previous, cleaned);
-        return writeContent(client, actor, workspaceId, sheet, head, content, opts);
-      });
+        return writeContent(client, actor, workspaceId, sheet, head, content, { ...opts, source: 'live' });
+      }).finally(() => afterWrite());
     },
 
     async get(actor: Actor, workspaceId: string, sheetId: string): Promise<SheetContentDto> {
@@ -448,9 +516,10 @@ export function createSheetContentService(pool: pg.Pool, opts: { autosaveInterva
         staleCheck(head, body.baseVersion);
         const previous = upgradeSheetContent(sheet.type, head.content);
         const content = await validate(client, workspaceId, sheet, previous, body.content);
-        const res = await writeContent(client, actor, workspaceId, sheet, head, content, { checkpoint: body.checkpoint, label: body.label ?? null });
+        const res = await writeContent(client, actor, workspaceId, sheet, head, content, { checkpoint: body.checkpoint, label: body.label ?? null, source: 'rest' });
         return { res, type: sheet.type, content };
       }).then(async ({ res, type, content }) => {
+        afterWrite();
         if (!res.unchanged) await hooks?.afterRestSave(workspaceId, sheetId, type, content, actor).catch(() => {});
         return res;
       });
@@ -516,6 +585,7 @@ export function createSheetContentService(pool: pg.Pool, opts: { autosaveInterva
         let head = await loadHead(client, workspaceId, sheetId);
         staleCheck(head, baseVersion);
         const content = upgradeSheetContent(sheet.type, rev.content);
+        const before = upgradeSheetContent(sheet.type, head.content);
         const created: RevisionDto[] = [];
         // Never lose head content that is not in history: always seal it first.
         const sealed = await maybeSealHead(client, actor, head, await latestRevision(client, sheetId), true);
@@ -532,6 +602,12 @@ export function createSheetContentService(pool: pg.Pool, opts: { autosaveInterva
           restoredFromId: rev.id,
         });
         created.push(restored);
+        await recordAssignments(client, actor, workspaceId, sheetId, sheet.type, before, content, head.version, 'restore');
+        await enqueue(client, `sheet.restored:${restored.id}`, {
+          type: 'sheet.restored',
+          workspaceId,
+          payload: { sheetId, actorId: actor.userId, revisionId: restored.id, restoredRevisionNumber: rev.version, newRevisionNumber: restored.number },
+        });
         await audit(client, actor, workspaceId, 'sheet.revision_restored', sheetId, {
           restoredRevisionId: rev.id,
           restoredRevisionNumber: rev.version,
@@ -543,6 +619,7 @@ export function createSheetContentService(pool: pg.Pool, opts: { autosaveInterva
         newEpoch = await resetEpoch(client, workspaceId, sheetId, sheet.type, content);
         return { ...toContent(sheet, head, await latestRevision(client, sheetId)), unchanged: false, revisionsCreated: created };
       });
+      kicker.kick();
       if (newEpoch !== null) await hooks?.afterEpochReset(workspaceId, sheetId, newEpoch).catch(() => {});
       return result;
     },

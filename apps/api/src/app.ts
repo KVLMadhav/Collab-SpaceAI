@@ -26,6 +26,13 @@ import websocket from '@fastify/websocket';
 import { COLLAB_MAX_MESSAGE_BYTES } from '@collab/shared';
 import { CollabHub } from './modules/collaboration/hub.ts';
 import { collaborationRoutes } from './modules/collaboration/routes.ts';
+import { createDiscussionService } from './modules/discussion/service.ts';
+import { discussionRoutes } from './modules/discussion/routes.ts';
+import { createNotificationService } from './modules/notification/service.ts';
+import { notificationRoutes } from './modules/notification/routes.ts';
+import { NotificationStreams } from './modules/notification/stream.ts';
+import { OutboxWorker } from './modules/notification/worker.ts';
+import { noKick } from './modules/notification/outbox.ts';
 
 const REQUEST_ID = /^[A-Za-z0-9._-]{8,64}$/;
 
@@ -159,8 +166,44 @@ export async function buildApp(deps: Deps, logger: FastifyServerOptions['logger'
   // Close sockets and flush rooms before the pool and Redis are closed.
   app.addHook('preClose', async () => hub.close());
 
+  // Day 4: notifications. The worker can run in this process (default) or as `pnpm worker`.
+  const notifications = createNotificationService(deps.pool);
+  const streams = new NotificationStreams(
+    deps.redis,
+    notifications,
+    identity,
+    app.log,
+    { heartbeatMs: c.NOTIFY_STREAM_HEARTBEAT_MS, recheckMs: c.NOTIFY_STREAM_RECHECK_MS, maxPerUser: c.NOTIFY_STREAM_MAX_PER_USER },
+    c.REDIS_URL,
+  );
+  app.decorate('notificationStreams', streams);
+  const worker = c.OUTBOX_WORKER_ENABLED
+    ? new OutboxWorker(deps.pool, {
+        leaseMs: c.OUTBOX_LEASE_MS,
+        backoffBaseMs: c.OUTBOX_BACKOFF_BASE_MS,
+        backoffMaxMs: c.OUTBOX_BACKOFF_MAX_MS,
+        publish: (userId, id) => streams.publish(userId, id),
+        log: app.log,
+      })
+    : null;
+  const kicker = worker ?? noKick;
+  app.decorate('outbox', kicker);
+  contents.setOutboxKicker(kicker);
+  const discussion = createDiscussionService(deps.pool, kicker);
+  discussion.setHooks({
+    liveContent: (w, s) => hub.liveContent(w, s),
+    signalComments: (s, t) => hub.signalComments(s, t),
+  });
+  if (worker) {
+    app.addHook('onReady', async () => worker.start(c.OUTBOX_POLL_MS));
+    app.addHook('preClose', async () => worker.stop());
+  }
+  app.addHook('preClose', async () => streams.close());
+
   await app.register(identityRoutes(identity), { prefix: '/api/v1' });
-  await app.register(workspaceRoutes(createWorkspaceService(deps.pool)), { prefix: '/api/v1' });
+  await app.register(workspaceRoutes(createWorkspaceService(deps.pool, kicker)), { prefix: '/api/v1' });
+  await app.register(discussionRoutes(discussion), { prefix: '/api/v1' });
+  await app.register(notificationRoutes(notifications, streams), { prefix: '/api/v1' });
   await app.register(sheetRoutes(createSheetService(deps.pool), contents), { prefix: '/api/v1' });
   await app.register(collaborationRoutes(hub), { prefix: '/api/v1' });
 
