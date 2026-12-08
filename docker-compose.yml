@@ -1,0 +1,21 @@
+# Local PostgreSQL + Redis for development. Credentials here are local-only examples.
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: collab
+      POSTGRES_PASSWORD: collab_local_dev
+      POSTGRES_DB: collab_space
+    ports: ["5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./scripts/create-test-db.sql:/docker-entrypoint-initdb.d/10-test-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U collab"]
+      interval: 5s
+      retries: 10
+  redis:
+    image: redis:7
+    ports: ["6379:6379"]
+volumes:
+  pgdata:
