@@ -29,35 +29,63 @@ Day 5 report).
 | AI             | Postgres full text + `real[]` vectors, fake providers by default, Claude via `@anthropic-ai/sdk` (opt-in) | Search and permissions in one database; no paid calls unless enabled     |
 | Passwords      | Argon2id (`@node-rs/argon2`)                                                                              | OWASP's first recommendation                                             |
 
-## First run
+## Quick start with containers (recommended for a demo)
+
+Needs Docker with Compose v2. Nothing secret is committed: you supply the JWT secret.
+
+```bash
+export JWT_SECRET=$(openssl rand -hex 32)
+docker compose --profile app up -d --build --wait   # postgres, redis, migrate (one-shot), api, worker, web
+SEED_BASE=http://localhost:8080 node scripts/seed-demo.mjs   # optional demo data (needs Node 22 on the host)
+open http://localhost:8080                             # sign in as ann@demo.local / "demo password 123"
+docker compose --profile app logs -f api               # logs
+docker compose --profile app down                      # stop (data kept in the pgdata/redisdata volumes)
+docker compose --profile app down -v                   # stop and RESET all data
+```
+
+Port clashes with a local PostgreSQL/Redis: `PG_PORT=55432 REDIS_PORT=56379 docker compose ...`. Behind a
+TLS-intercepting proxy, pass its CA for the image build: `EXTRA_CA_CERT=/path/ca.pem docker compose ... --build`.
+The containers run `NODE_ENV=production` with Secure cookies; browsers accept those on `http://localhost` only,
+so any other host needs HTTPS in front.
+
+## First run (development)
 
 Prerequisites: Node 22+, pnpm 10 (`corepack enable`), PostgreSQL 16 and Redis 7.
 
 ```bash
 pnpm install
-# Option A: containers (needs Docker)
-docker compose up -d
+# Option A: data services in containers (needs Docker)
+docker compose up -d postgres redis
 # Option B: local services. Create role "collab" (password collab_local_dev) and
 # databases collab_space and collab_space_test.
 
 cp apps/api/.env.example apps/api/.env     # then set JWT_SECRET to a long random string
 set -a && . apps/api/.env && set +a
 pnpm db:migrate                            # applies migrations; second run says "database is up to date"
+pnpm format:check && pnpm typecheck && pnpm lint
 pnpm test                                  # shared + web + api tests (api tests use collab_space_test and Redis DB 15)
-pnpm typecheck && pnpm lint
 
 pnpm dev:api                               # http://127.0.0.1:4000  (API docs at /docs)
 pnpm dev:web                               # http://localhost:5173  (proxies /api to the API)
-# optional, with both servers running and Chrome installed:
-CHROME_PATH=/usr/bin/google-chrome pnpm test:e2e        # Day 1 flow
-CHROME_PATH=/usr/bin/google-chrome pnpm test:e2e:day2   # editors, history, restore, focus view
-CHROME_PATH=/usr/bin/google-chrome pnpm test:e2e:day3   # two users, two browsers, live editing (starts its own API; needs dev:web)
+pnpm seed:demo                             # optional: demo team with all five sheet types (needs dev:api)
+# browser checks, with dev:web running and Chrome installed:
+CHROME_PATH=/usr/bin/google-chrome pnpm test:e2e        # Day 1 flow (needs dev:api)
+CHROME_PATH=/usr/bin/google-chrome pnpm test:e2e:day2   # editors, history, restore, focus view (needs dev:api)
+CHROME_PATH=/usr/bin/google-chrome pnpm test:e2e:day3   # two users, live editing (starts its own API)
 CHROME_PATH=/usr/bin/google-chrome pnpm test:e2e:day4   # comments, mentions, notifications, invitations (starts its own API)
 CHROME_PATH=/usr/bin/google-chrome pnpm test:e2e:day5   # assistant: cited answer, refusal, task confirmation (starts its own API)
+CHROME_PATH=/usr/bin/google-chrome pnpm test:e2e:day6   # main two-user workflow + axe-core accessibility scans (starts its own API)
+# the same Day 6 workflow against the containers:
+E2E_EXTERNAL_API=1 WEB_URL=http://localhost:8080 E2E_READY_URL=http://localhost:8080/healthz pnpm test:e2e:day6
 pnpm eval:ai                                             # AI evaluation set v1 with the fake providers
 pnpm worker                                              # optional standalone outbox worker (the API runs one by default)
 pnpm load:collab                                         # WebSocket load test against dev:api
 ```
+
+CI (`.github/workflows/ci.yml`) runs the same commands on every pull request: format, lint, type check; tests
+against PostgreSQL and Redis service containers plus build and the AI eval; the Day 6 and Day 5 browser
+workflows; and the container stack (`docker compose --profile app up --wait`). Failure evidence (Playwright
+traces, screenshots, console and failed-request logs) is uploaded only when a browser job fails.
 
 ## Layout
 

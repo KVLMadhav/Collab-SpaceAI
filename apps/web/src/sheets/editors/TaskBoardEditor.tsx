@@ -81,14 +81,21 @@ export function TaskBoardEditor({ content, onChange, ctx }: EditorProps<TaskBoar
                     <select aria-label={`Status of ${t.title}`} value={t.columnId} onChange={(e) => moveTo(t, e.target.value)}>
                       {content.columns.map((c) => (
                         <option key={c.id} value={c.id}>
-                          {c.name} ({CATEGORY_LABEL[c.category]})
+                          {c.name.trim().toLowerCase() === CATEGORY_LABEL[c.category].toLowerCase()
+                            ? c.name
+                            : `${c.name} (${CATEGORY_LABEL[c.category]})`}
                         </option>
                       ))}
                     </select>
                   </label>
                   <label>
                     Due
-                    <input type="date" value={t.dueDate ?? ''} onChange={(e) => setTask({ ...t, dueDate: e.target.value || null })} />
+                    <input
+                      type="date"
+                      aria-label={`Due date of ${t.title}`}
+                      value={t.dueDate ?? ''}
+                      onChange={(e) => setTask({ ...t, dueDate: e.target.value || null })}
+                    />
                   </label>
                   <fieldset>
                     <legend>Assignees</legend>

@@ -68,7 +68,7 @@ Acceptance checks:
 3. Task conversion proposes an action and never silently creates or assigns it.
 4. Fake-provider and real-provider evidence are labelled separately.
 
-### Day 6: Complete product experience and quality gates (PLANNED)
+### Day 6: Complete product experience and quality gates (status in `docs/day-6-report.md`: checks 1-3 PASS; check 4 PASS locally, CI run result in the report)
 Acceptance checks:
 1. Every implemented sheet type works through the real backend and real-time layer.
 2. Core workflows pass keyboard and automated accessibility checks.

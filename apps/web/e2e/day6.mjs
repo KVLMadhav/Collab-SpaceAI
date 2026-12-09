@@ -245,7 +245,7 @@ try {
     .fill('Book the venue');
   const bensBefore = await unread(B);
   await A.getByRole('article', { name: 'Task Book the venue' }).getByLabel('Ben').check();
-  await A.getByRole('article', { name: 'Task Book the venue' }).getByLabel('Due').fill('2027-02-01');
+  await A.getByRole('article', { name: 'Task Book the venue' }).getByLabel('Due date of Book the venue').fill('2027-02-01');
   await A.getByLabel('Status of Book the venue').selectOption({ label: 'Doing (In progress)' });
   await saved(A);
   await A.getByRole('region', { name: 'Column Doing' }).getByRole('article', { name: 'Task Book the venue' }).waitFor();
