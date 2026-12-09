@@ -4,6 +4,10 @@ import { BrowserRouter } from 'react-router-dom';
 import { AuthProvider } from './auth.tsx';
 import { App } from './App.tsx';
 import './styles.css';
+import { enableEvalFreeValidation } from '@collab/shared';
+
+// Before anything validates: no eval probe under the strict Content-Security-Policy (Day 7).
+enableEvalFreeValidation();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

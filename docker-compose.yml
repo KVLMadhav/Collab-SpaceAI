@@ -53,6 +53,8 @@ services:
       # forwarded client addresses are believed only from private-range peers.
       TRUST_PROXY: uniquelocal
       LOG_LEVEL: info
+      # Day 7: Prometheus scrapes /metrics with this bearer token (16+ chars). Unset = no /metrics in production.
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
       AI_CHAT_PROVIDER: ${AI_CHAT_PROVIDER:-fake}
       AI_EMBEDDING_PROVIDER: ${AI_EMBEDDING_PROVIDER:-fake}
       AI_REAL_CALLS_ENABLED: ${AI_REAL_CALLS_ENABLED:-false}
@@ -100,6 +102,22 @@ services:
     depends_on:
       api: { condition: service_healthy }
     restart: unless-stopped
+
+  # Day 7: local Prometheus with the alert rules (http://localhost:9090). Needs METRICS_TOKEN set for the API too.
+  prometheus:
+    profiles: [observability]
+    image: prom/prometheus:v3.5.0
+    entrypoint: ['/bin/sh', '-c']
+    command:
+      - 'printf %s "$$METRICS_TOKEN" > /tmp/metrics-token && exec /bin/prometheus --config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/prometheus'
+    environment:
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+    volumes:
+      - ./deploy/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/observability/alerts.yml:/etc/prometheus/alerts.yml:ro
+    ports: ['127.0.0.1:${PROMETHEUS_PORT:-9090}:9090']
+    depends_on:
+      api: { condition: service_healthy }
 
 # Only needed behind a TLS-intercepting proxy: EXTRA_CA_CERT=/path/to/ca.pem (an empty file otherwise).
 secrets:

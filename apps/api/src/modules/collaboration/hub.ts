@@ -1,3 +1,4 @@
+import type { Metrics } from '../../lib/metrics.ts';
 import { randomUUID } from 'node:crypto';
 import type pg from 'pg';
 import type { Redis } from 'ioredis';
@@ -138,6 +139,8 @@ interface Pending {
   conn: Conn | null;
   n: number;
   userId: string | null;
+  /** Day 7: when the update arrived (persistence lag metric). */
+  at: number;
 }
 
 /** The live shared document of one sheet on this API instance. */
@@ -190,7 +193,7 @@ export class Room {
     const userId =
       conn?.userId ?? (typeof origin === 'object' && origin && 'userId' in origin ? String((origin as { userId: string }).userId) : null);
     if (userId) this.lastEditor = userId;
-    this.pending.push({ update, conn, n: conn?.received ?? 0, userId });
+    this.pending.push({ update, conn, n: conn?.received ?? 0, userId, at: Date.now() });
     this.hub.relay(this.sheetId, RELAY_UPDATE, update);
     this.schedulePersist();
     this.scheduleSnapshot();
@@ -215,6 +218,11 @@ export class Room {
       this.persistTimer = null;
       void this.persist();
     }, this.hub.opts.persistDelayMs);
+  }
+
+  /** Day 7: milliseconds since the oldest update that is not stored yet (0 when none). */
+  oldestPendingAt(): number | null {
+    return this.pending[0]?.at ?? null;
   }
 
   /** Write pending updates as one merged row, then acknowledge them to their senders. */
@@ -245,6 +253,7 @@ export class Room {
         if (this.rowsSinceCompact >= this.hub.opts.compactAfterUpdates) await this.compact();
       } catch (err) {
         // Keep the updates and retry; clients keep showing "saving" until the ack arrives.
+        this.hub.metrics?.collabPersistFailures.inc();
         this.hub.log.warn({ err, sheetId: this.sheetId }, 'collab: persisting updates failed, will retry');
         this.pending = [...batch, ...this.pending];
         setTimeout(() => this.schedulePersist(), 1000);
@@ -304,6 +313,7 @@ export class Room {
         }
       } catch (err) {
         if (err instanceof AppError && (err.statusCode === 400 || err.statusCode === 413)) {
+          this.hub.metrics?.collabSnapshotFailures.inc({ kind: 'validation' });
           this.hub.log.warn({ sheetId: this.sheetId, code: err.code }, 'collab: snapshot rejected by validation');
           for (const c of this.conns) c.control({ t: 'snapshot_failed', code: err.code, message: err.message });
           if (opts.checkpoint) throw err;
@@ -318,7 +328,12 @@ export class Room {
       await run;
     } catch (err) {
       if (opts.checkpoint) throw err;
-      this.hub.log.warn({ err, sheetId: this.sheetId }, 'collab: snapshot failed');
+      this.hub.metrics?.collabSnapshotFailures.inc({ kind: 'error' });
+      this.hub.log.warn({ err, sheetId: this.sheetId }, 'collab: snapshot failed, will retry');
+      // Day 7 fix (found by fault injection): a transient failure (database down) used to leave the head
+      // (sheet_contents, which REST, search and the assistant read) stale until the next edit. The CRDT
+      // log already holds the edits, so retrying the snapshot is safe and idempotent.
+      if (!this.disposed) this.snapshotAgain = true;
     } finally {
       this.snapshotRunning = null;
     }
@@ -390,7 +405,8 @@ export class CollabHub {
     // Pub/sub channels are global to a Redis server (not per database), so include the DB index.
     this.prefix = `collab:${new URL(redisUrl).pathname.replace('/', '') || '0'}`;
     this.sub = redis.duplicate();
-    void this.sub.subscribe(`${this.prefix}:auth`);
+    this.sub.on('error', (err: Error) => log.warn({ err: err.message }, 'collab: redis subscriber error'));
+    this.sub.subscribe(`${this.prefix}:auth`).catch((err: Error) => log.warn({ err: err.message }, 'collab: subscribe failed'));
     this.sub.on('messageBuffer', (channel: Buffer, message: Buffer) => this.onRelay(channel.toString(), message));
     this.heartbeat = setInterval(() => void this.tick(), opts.heartbeatMs);
     this.heartbeat.unref();
@@ -398,6 +414,16 @@ export class CollabHub {
 
   get connectionCount() {
     return this.conns.size;
+  }
+
+  /** Day 7: Prometheus metrics, set by the app (null in unit setups). */
+  metrics: Metrics | null = null;
+
+  /** Age in seconds of the oldest update on this instance that is not in PostgreSQL yet. */
+  persistLagSeconds(): number {
+    let oldest = Infinity;
+    for (const r of this.rooms.values()) oldest = Math.min(oldest, r.oldestPendingAt() ?? Infinity);
+    return oldest === Infinity ? 0 : (Date.now() - oldest) / 1000;
   }
 
   // ---------------------------------------------------------------------------- relay (Redis)
@@ -663,6 +689,7 @@ export class CollabHub {
       }
       const c = conn;
       if (!c.allow()) {
+        this.metrics?.collabUpdateErrors.inc({ reason: 'rate_limited' });
         c.control({ t: 'error', code: 'RATE_LIMITED', message: 'Too many messages' });
         c.close(CLOSE.RATE_LIMITED, 'rate limited');
         return;
@@ -670,13 +697,16 @@ export class CollabHub {
       chain = chain
         .then(() => this.handle(c, buf))
         .catch((err) => {
+          this.metrics?.collabUpdateErrors.inc({ reason: 'bad_message' });
           this.log.debug({ err }, 'collab: bad message');
           c.close(CLOSE.BAD_MESSAGE, 'bad message');
         });
     };
     socket.on('message', onMessage);
+    socket.on('close', (code: number) => this.metrics?.collabCloses.inc({ code: closeLabel(code) }));
 
     const fail = (code: number, errCode: string, message: string) => {
+      this.metrics?.collabRejections.inc({ reason: errCode });
       if (socket.readyState === 1) socket.send(controlFrame({ t: 'error', code: errCode, message }), { binary: true });
       socket.close(code, errCode.toLowerCase());
     };
@@ -735,6 +765,7 @@ export class CollabHub {
     });
 
     if (knownEpoch !== null && knownEpoch !== room.epoch) c.control({ t: 'reset', epoch: room.epoch, reason: 'epoch_mismatch' });
+    this.metrics?.collabConnectionsOpened.inc();
     c.control({ t: 'welcome', epoch: room.epoch, canEdit: c.canEdit, role, user: peer, sheetStatus: sheet.status });
     c.send(syncFrame((e) => syncProtocol.writeSyncStep1(e, room.doc)));
     const states = [...room.awareness.getStates().keys()];
@@ -763,6 +794,7 @@ export class CollabHub {
       if (c.closed || room.disposed) return;
       if (!c.canEdit) {
         if (this.wouldChange(room.doc, update)) {
+          this.metrics?.collabUpdateErrors.inc({ reason: 'read_only' });
           c.control({ t: 'error', code: 'READ_ONLY', message: 'You can view this sheet but not edit it' });
           // The client's copy now holds edits the server refused: make it start over from the server state.
           c.control({ t: 'reset', epoch: room.epoch, reason: 'epoch_mismatch' });
@@ -772,6 +804,7 @@ export class CollabHub {
         return;
       }
       Y.applyUpdate(room.doc, update, c);
+      this.metrics?.collabUpdates.inc();
       if (!room.hasPendingFrom(c)) c.control({ t: 'saved', n: c.received });
       return;
     }
@@ -936,4 +969,16 @@ export class CollabHub {
     this.rooms.clear();
     this.sub.disconnect();
   }
+}
+
+const CLOSE_NAMES = new Map<number, string>([
+  ...Object.entries(CLOSE).map(([k, v]) => [v as number, k.toLowerCase()] as [number, string]),
+  [1000, 'normal'],
+  [1005, 'no_status'],
+  [1006, 'abnormal'],
+  [1009, 'too_big'],
+]);
+/** Close codes as a small fixed label set for metrics. */
+function closeLabel(code: number): string {
+  return CLOSE_NAMES.get(code) ?? 'other';
 }

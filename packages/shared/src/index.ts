@@ -1,3 +1,5 @@
+// First, so its browser-only setup runs before any schema below is used (Day 7, CSP).
+export * from './csp.ts';
 export * from './roles.ts';
 export * from './sheet-content.ts';
 export * from './rich-text-inline.ts';

@@ -1,0 +1,153 @@
+{
+  "environment": {
+    "measuredAt": "2026-12-09T06:25:24.373Z",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+    "cpus": 4,
+    "memoryGb": 17,
+    "node": "v22.23.5",
+    "note": "API, PostgreSQL, Redis and this load generator all ran on the same machine. Local numbers only."
+  },
+  "config": {
+    "WORKSPACES": 50,
+    "SHEETS_PER_WS": 5,
+    "TABLE_ROWS": 1000,
+    "REQUESTS": 1000,
+    "CONCURRENCY": 10
+  },
+  "data": {
+    "workspaces": 50,
+    "sheets": 251,
+    "largeTableRows": 1000,
+    "largeTableBytes": 211584,
+    "setupSeconds": 1.5
+  },
+  "api": {
+    "listSheets": {
+      "n": 1000,
+      "p50": 4.8,
+      "p95": 7.5,
+      "p99": 8.8,
+      "max": 10.2,
+      "errors": 0,
+      "throughputPerSecond": 1977.3,
+      "unit": "ms"
+    },
+    "getSmallContent": {
+      "n": 1000,
+      "p50": 5.4,
+      "p95": 8.2,
+      "p99": 9.7,
+      "max": 11,
+      "errors": 0,
+      "throughputPerSecond": 1804.7,
+      "unit": "ms"
+    },
+    "getLargeTable": {
+      "n": 200,
+      "p50": 38.8,
+      "p95": 64.2,
+      "p99": 72.2,
+      "max": 74.7,
+      "errors": 0,
+      "throughputPerSecond": 242.5,
+      "unit": "ms"
+    }
+  },
+  "saves": {
+    "restSave": {
+      "n": 100,
+      "p50": 2.2,
+      "p95": 2.8,
+      "p99": 5.5,
+      "max": 5.5,
+      "errors": 0,
+      "throughputPerSecond": 430.5,
+      "unit": "ms"
+    },
+    "checkpointRevision": {
+      "n": 50,
+      "p50": 3.5,
+      "p95": 5.2,
+      "p99": 7.2,
+      "max": 7.2,
+      "errors": 0,
+      "throughputPerSecond": 279.7,
+      "unit": "ms"
+    }
+  },
+  "indexing": {
+    "sheets": 251,
+    "indexed": 251,
+    "secondsUntilAllIndexed": 22.1,
+    "note": "measured from the end of data setup; the in-process indexer had already started on early sheets"
+  },
+  "search": {
+    "n": 300,
+    "p50": 11.5,
+    "p95": 18.9,
+    "p99": 26.6,
+    "max": 32.4,
+    "errors": 0,
+    "throughputPerSecond": 825.1,
+    "unit": "ms"
+  },
+  "assistantAskFakeProvider": {
+    "n": 50,
+    "p50": 14.6,
+    "p95": 18.8,
+    "p99": 22.1,
+    "max": 22.1,
+    "errors": 0,
+    "throughputPerSecond": 65.8,
+    "unit": "ms"
+  },
+  "notificationDelay": {
+    "n": 30,
+    "p50": 15.9,
+    "p95": 18.6,
+    "p99": 19.2,
+    "max": 19.2,
+    "unit": "ms",
+    "note": "comment POST -> mention visible in unread count (outbox poll interval matters)"
+  },
+  "snapshotGrowth": {
+    "rows": [
+      {
+        "edits": 250,
+        "log_bytes": 4606,
+        "log_rows": 63,
+        "crdt_snapshot_bytes": 33,
+        "head_bytes": 1763
+      },
+      {
+        "edits": 500,
+        "log_bytes": 428243,
+        "log_rows": 126,
+        "crdt_snapshot_bytes": 33,
+        "head_bytes": 2052
+      },
+      {
+        "edits": 750,
+        "log_bytes": 934125,
+        "log_rows": 190,
+        "crdt_snapshot_bytes": 33,
+        "head_bytes": 2052
+      },
+      {
+        "edits": 1000,
+        "log_bytes": 424918,
+        "log_rows": 53,
+        "crdt_snapshot_bytes": 2103,
+        "head_bytes": 2052
+      },
+      {
+        "afterRoomUnload": true,
+        "log_bytes": 0,
+        "log_rows": 0,
+        "crdt_snapshot_bytes": 2102,
+        "head_bytes": 2052
+      }
+    ],
+    "note": "One note edited 1000 times, keeping the text near 2 KB (old text deleted). The CRDT keeps deletion metadata, so its snapshot grows while the head stays small."
+  }
+}

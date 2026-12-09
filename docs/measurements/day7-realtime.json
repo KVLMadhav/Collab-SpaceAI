@@ -1,0 +1,113 @@
+{
+  "100_sockets": {
+    "environment": {
+      "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+      "cores": 4,
+      "memoryGiB": 15.7,
+      "node": "v22.23.5",
+      "note": "load generator, API, PostgreSQL and Redis all on this one machine"
+    },
+    "config": {
+      "rooms": 10,
+      "clientsPerRoom": 10,
+      "sockets": 100,
+      "editsPerSecondPerClient": 2,
+      "seconds": 20
+    },
+    "connect": {
+      "wallMs": 93,
+      "p50Ms": 75,
+      "maxMs": 84
+    },
+    "edits": {
+      "sent": 3900,
+      "perSecond": 195,
+      "deliveriesMeasured": 35100,
+      "expectedDeliveries": 35100
+    },
+    "latencyMs": {
+      "p50": 3,
+      "p95": 15,
+      "p99": 27,
+      "max": 34
+    },
+    "roomsConverged": "10/10",
+    "snapshotsEqualToClients": "10/10",
+    "serverErrors": 0,
+    "closeCodes": {}
+  },
+  "500_sockets": {
+    "environment": {
+      "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+      "cores": 4,
+      "memoryGiB": 15.7,
+      "node": "v22.23.5",
+      "note": "load generator, API, PostgreSQL and Redis all on this one machine"
+    },
+    "config": {
+      "rooms": 50,
+      "clientsPerRoom": 10,
+      "sockets": 500,
+      "editsPerSecondPerClient": 2,
+      "seconds": 30
+    },
+    "connect": {
+      "wallMs": 529,
+      "p50Ms": 444,
+      "maxMs": 468
+    },
+    "edits": {
+      "sent": 29138,
+      "perSecond": 970,
+      "deliveriesMeasured": 262242,
+      "expectedDeliveries": 262242
+    },
+    "latencyMs": {
+      "p50": 9,
+      "p95": 85,
+      "p99": 139,
+      "max": 211
+    },
+    "roomsConverged": "50/50",
+    "snapshotsEqualToClients": "50/50",
+    "serverErrors": 0,
+    "closeCodes": {}
+  },
+  "1000_sockets": {
+    "environment": {
+      "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+      "cores": 4,
+      "memoryGiB": 15.7,
+      "node": "v22.23.5",
+      "note": "load generator, API, PostgreSQL and Redis all on this one machine"
+    },
+    "config": {
+      "rooms": 100,
+      "clientsPerRoom": 10,
+      "sockets": 1000,
+      "editsPerSecondPerClient": 2,
+      "seconds": 30
+    },
+    "connect": {
+      "wallMs": 742,
+      "p50Ms": 598,
+      "maxMs": 639
+    },
+    "edits": {
+      "sent": 46683,
+      "perSecond": 1511,
+      "deliveriesMeasured": 420147,
+      "expectedDeliveries": 420147
+    },
+    "latencyMs": {
+      "p50": 97,
+      "p95": 793,
+      "p99": 1167,
+      "max": 2153
+    },
+    "roomsConverged": "100/100",
+    "snapshotsEqualToClients": "100/100",
+    "serverErrors": 0,
+    "closeCodes": {}
+  }
+}

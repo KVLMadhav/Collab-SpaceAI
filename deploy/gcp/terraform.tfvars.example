@@ -1,0 +1,4 @@
+project_id = "your-gcp-project"
+region     = "europe-west1"
+domain     = "collab.example.com"
+image_tag  = "2026-12-09-abc1234"

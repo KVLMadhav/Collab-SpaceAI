@@ -139,6 +139,9 @@ jobs:
           export JWT_SECRET="$(openssl rand -hex 32)"
           docker compose --profile app up -d --build --wait --wait-timeout 180
           curl -sf http://localhost:8080/healthz
+          # Day 7: the app shell carries the strict Content-Security-Policy and framing protection.
+          curl -sfI http://localhost:8080/ | grep -i "content-security-policy: default-src 'self'; script-src 'self'"
+          curl -sfI http://localhost:8080/ | grep -i "x-frame-options: DENY"
           docker compose --profile app exec -T api node -e "fetch('http://127.0.0.1:4000/health/ready').then(async r=>{console.log(await r.text());process.exit(r.ok?0:1)})"
       - name: Logs on failure
         if: failure()
@@ -146,3 +149,21 @@ jobs:
       - name: Stop (graceful) and reset
         if: always()
         run: docker compose --profile app down -v
+
+  ops:
+    name: Alert rules and deployment config
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prometheus rules (syntax + unit tests)
+        run: |
+          docker run --rm -v "$PWD/deploy/observability:/o" --entrypoint promtool prom/prometheus:v3.5.0 check rules /o/alerts.yml
+          docker run --rm -v "$PWD/deploy/observability:/o" --entrypoint promtool prom/prometheus:v3.5.0 test rules /o/alerts.test.yml
+      - uses: hashicorp/setup-terraform@v3
+      - name: Terraform format and validate (no cloud credentials, nothing applied)
+        working-directory: deploy/gcp
+        run: |
+          terraform fmt -check -diff
+          terraform init -backend=false -input=false
+          terraform validate

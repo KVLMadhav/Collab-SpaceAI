@@ -1,7 +1,11 @@
 import { Redis } from 'ioredis';
 
-export function createRedis(url: string): Redis {
-  return new Redis(url, { maxRetriesPerRequest: 2, enableOfflineQueue: true, lazyConnect: false });
+export function createRedis(url: string, onError?: (err: Error) => void): Redis {
+  const redis = new Redis(url, { maxRetriesPerRequest: 2, enableOfflineQueue: true, lazyConnect: false });
+  // ioredis reconnects by itself; without a listener every failed attempt prints an "Unhandled error
+  // event" line to stderr outside the structured log (found by the Day 7 Redis fault test).
+  redis.on('error', (err) => onError?.(err));
+  return redis;
 }
 
 /**

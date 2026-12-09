@@ -35,6 +35,8 @@ declare module 'fastify' {
     aiIndexer: AiIndexer;
     /** Workspace-aware AI assistant service. */
     ai: AiService;
+    /** Day 7: Prometheus metrics of this instance. */
+    metrics: import('./lib/metrics.ts').Metrics;
     /** preHandler that rejects the request with 401 unless it carries a valid, unrevoked session. */
     requireAuth: (req: FastifyRequest) => Promise<void>;
   }

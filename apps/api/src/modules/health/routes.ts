@@ -4,10 +4,12 @@ export async function healthRoutes(app: FastifyInstance) {
   const { pool, redis } = app.deps;
 
   // Liveness: the process is up. Never touches dependencies.
-  app.get('/health/live', { schema: { tags: ['health'] } }, async () => ({ status: 'ok' }));
+  app.get('/health/live', { schema: { tags: ['health'] }, config: { rateLimit: false } }, async () => ({ status: 'ok' }));
 
   // Readiness: dependencies answer. Returns 503 so a load balancer stops sending traffic.
-  app.get('/health/ready', { schema: { tags: ['health'] } }, async (_req, reply) => {
+  // Day 7: health checks are exempt from the shared rate limiter. Otherwise a Redis outage made the
+  // limiter fail closed and readiness answered 500 instead of a 503 that names the broken dependency.
+  app.get('/health/ready', { schema: { tags: ['health'] }, config: { rateLimit: false } }, async (_req, reply) => {
     const check = async (fn: () => Promise<unknown>) => {
       try {
         await Promise.race([fn(), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 2000))]);

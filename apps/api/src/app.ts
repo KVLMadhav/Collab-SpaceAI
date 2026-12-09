@@ -32,6 +32,8 @@ import { AiIndexer } from './modules/ai/indexer.ts';
 import { createAiService } from './modules/ai/service.ts';
 import { aiRoutes } from './modules/ai/routes.ts';
 import { buildAiProviders } from './modules/ai/providers.ts';
+import { addGauge, createMetrics, statusClass } from './lib/metrics.ts';
+import { metricsRoutes } from './modules/health/metrics-routes.ts';
 
 const REQUEST_ID = /^[A-Za-z0-9._-]{8,64}$/;
 
@@ -69,6 +71,15 @@ export async function buildApp(deps: Deps, logger: FastifyServerOptions['logger'
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
   app.decorate('deps', deps);
+  // Day 7: Prometheus metrics (one registry per app). Labels are route TEMPLATES, never ids.
+  const metrics = createMetrics();
+  app.decorate('metrics', metrics);
+  app.addHook('onResponse', async (req, reply) => {
+    const route = req.routeOptions.url ?? 'unmatched';
+    if (route === '/metrics') return;
+    metrics.httpRequests.inc({ method: req.method, route, status: statusClass(reply.statusCode) });
+    metrics.httpDuration.observe({ method: req.method, route }, reply.elapsedTime / 1000);
+  });
 
   app.addHook('onSend', async (req, reply) => {
     reply.header('x-request-id', req.id);
@@ -78,6 +89,7 @@ export async function buildApp(deps: Deps, logger: FastifyServerOptions['logger'
   app.setErrorHandler((err, req, reply) => {
     const requestId = String(req.id);
     if (hasZodFastifySchemaValidationErrors(err)) {
+      metrics.apiErrors.inc({ code: 'VALIDATION_ERROR' });
       return reply.code(400).send({
         error: {
           code: 'VALIDATION_ERROR',
@@ -91,6 +103,7 @@ export async function buildApp(deps: Deps, logger: FastifyServerOptions['logger'
       });
     }
     if (err instanceof AppError) {
+      metrics.apiErrors.inc({ code: err.code });
       if (err.statusCode === 429) {
         const retry = (err.details as { retryAfterSeconds?: number } | undefined)?.retryAfterSeconds;
         if (retry) reply.header('retry-after', String(retry));
@@ -102,10 +115,12 @@ export async function buildApp(deps: Deps, logger: FastifyServerOptions['logger'
     const status = (err as { statusCode?: number }).statusCode;
     if (status && status >= 400 && status < 500) {
       // Fastify's own client errors (bad JSON, 415, 413, rate limit plugin, etc.).
+      metrics.apiErrors.inc({ code: status === 429 ? 'RATE_LIMITED' : `HTTP_${status}` });
       return reply.code(status).send({
         error: { code: (err as { code?: string }).code ?? 'BAD_REQUEST', message: (err as Error).message, requestId },
       });
     }
+    metrics.apiErrors.inc({ code: 'INTERNAL_ERROR' });
     req.log.error({ err }, 'unhandled error');
     return reply.code(500).send({ error: { code: 'INTERNAL_ERROR', message: 'Something went wrong', requestId } });
   });
@@ -133,13 +148,15 @@ export async function buildApp(deps: Deps, logger: FastifyServerOptions['logger'
     },
     transform: jsonSchemaTransform,
   });
-  await app.register(swaggerUi, { routePrefix: '/docs' });
+  // Day 7: the interactive API browser is off in production unless API_DOCS_ENABLED=true.
+  if (deps.config.API_DOCS_ENABLED ?? deps.config.NODE_ENV !== 'production') await app.register(swaggerUi, { routePrefix: '/docs' });
   // Frames above the limit close the socket with 1009 before any parsing.
   await app.register(websocket, { options: { maxPayload: COLLAB_MAX_MESSAGE_BYTES } });
 
   const identity = createIdentityService(deps.pool, deps.tokens, deps.config.REFRESH_TOKEN_TTL_DAYS);
   await app.register(authPlugin, { identity });
   await app.register(healthRoutes);
+  await app.register(metricsRoutes);
   const contents = createSheetContentService(deps.pool, { autosaveIntervalMs: deps.config.REVISION_AUTOSAVE_INTERVAL_SECONDS * 1000 });
   const c = deps.config;
   const hub = new CollabHub(
@@ -163,6 +180,12 @@ export async function buildApp(deps: Deps, logger: FastifyServerOptions['logger'
     c.REDIS_URL,
   );
   contents.setCollabHooks(hub);
+  hub.metrics = metrics;
+  addGauge(metrics, 'csa_collab_connections_active', 'Open WebSocket connections on this instance', () => hub.connectionCount);
+  addGauge(metrics, 'csa_collab_rooms_active', 'Sheets loaded in memory on this instance', () => hub.rooms.size);
+  addGauge(metrics, 'csa_collab_persist_lag_seconds', 'Age of the oldest update not yet written to PostgreSQL (0 = all stored)', () =>
+    hub.persistLagSeconds(),
+  );
   app.decorate('collab', hub);
   // Close sockets and flush rooms before the pool and Redis are closed.
   app.addHook('preClose', async () => hub.close());
@@ -185,6 +208,7 @@ export async function buildApp(deps: Deps, logger: FastifyServerOptions['logger'
         backoffMaxMs: c.OUTBOX_BACKOFF_MAX_MS,
         publish: (userId, id) => streams.publish(userId, id),
         log: app.log,
+        metrics,
       })
     : null;
   const kicker = worker ?? noKick;
@@ -209,6 +233,16 @@ export async function buildApp(deps: Deps, logger: FastifyServerOptions['logger'
   const providers = deps.aiProviders ?? buildAiProviders(c);
   const indexer = new AiIndexer(deps.pool, providers.embedder, app.log);
   app.decorate('aiIndexer', indexer);
+  indexer.metrics = metrics;
+  addGauge(metrics, 'csa_ai_index_lag_sheets', 'Sheets whose search index is behind their content (capped at 1000)', () =>
+    indexer.staleCount(),
+  );
+  addGauge(metrics, 'csa_outbox_dead_letters', 'Outbox events that failed permanently and need an operator', async () =>
+    Number((await deps.pool.query(`SELECT count(*)::int AS n FROM outbox_events WHERE status = 'failed'`)).rows[0].n),
+  );
+  addGauge(metrics, 'csa_outbox_pending', 'Outbox events waiting to be delivered (notification backlog)', async () =>
+    Number((await deps.pool.query(`SELECT count(*)::int AS n FROM outbox_events WHERE status IN ('pending', 'processing')`)).rows[0].n),
+  );
   if (c.AI_INDEXER_ENABLED) {
     app.addHook('onReady', async () => indexer.start(c.AI_INDEXER_POLL_MS));
     app.addHook('preClose', async () => indexer.stop());
@@ -229,6 +263,7 @@ export async function buildApp(deps: Deps, logger: FastifyServerOptions['logger'
     },
     app.log,
   );
+  instrumentAi(ai, metrics);
   app.decorate('ai', ai);
   await app.register(aiRoutes(ai), { prefix: '/api/v1' });
 
@@ -236,4 +271,25 @@ export async function buildApp(deps: Deps, logger: FastifyServerOptions['logger'
   await app.register(collaborationRoutes(hub), { prefix: '/api/v1' });
 
   return app;
+}
+
+/** Day 7: time every assistant call and count its outcome without touching the AI service itself. */
+function instrumentAi(ai: Record<string, unknown>, metrics: ReturnType<typeof createMetrics>) {
+  for (const kind of ['ask', 'summary', 'decisions', 'proposeTasks'] as const) {
+    const fn = ai[kind] as (...args: unknown[]) => Promise<unknown>;
+    ai[kind] = async (...args: unknown[]) => {
+      const end = metrics.aiDuration.startTimer({ kind });
+      try {
+        const out = (await fn(...args)) as { status?: string } | undefined;
+        metrics.aiRequests.inc({ kind, result: out?.status === 'insufficient_evidence' ? 'insufficient_evidence' : 'ok' });
+        return out;
+      } catch (err) {
+        const code = err instanceof AppError ? err.code : 'INTERNAL_ERROR';
+        metrics.aiRequests.inc({ kind, result: code.toLowerCase() });
+        throw err;
+      } finally {
+        end();
+      }
+    };
+  }
 }

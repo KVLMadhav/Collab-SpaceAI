@@ -75,7 +75,7 @@ Acceptance checks:
 3. The main two-user scenario has a deterministic browser test.
 4. CI and containers let a new developer start the stack with documented commands.
 
-### Day 7: Security, scale, deployment and handover (PLANNED)
+### Day 7: Security, scale, deployment and handover (status in `docs/day-7-report.md` and `docs/final-verification-report.md`: all four checks PASS; cloud deployment, real model and screen reader NOT TESTED)
 Acceptance checks:
 1. Every PASS in the final report has an exact command and observed evidence.
 2. Security and collaboration-recovery scenarios have clear results and remaining risks.

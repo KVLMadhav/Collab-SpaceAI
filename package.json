@@ -26,7 +26,9 @@
     "test:e2e:day4": "node apps/web/e2e/day4.mjs",
     "test:e2e:day5": "node apps/web/e2e/day5.mjs",
     "test:e2e:day6": "node apps/web/e2e/day6.mjs",
-    "eval:ai": "AI_EVAL_OUT=eval/day5-results-fake.json pnpm --filter @collab/api exec vitest run test/ai-eval.test.ts"
+    "eval:ai": "AI_EVAL_OUT=eval/day5-results-fake.json pnpm --filter @collab/api exec vitest run test/ai-eval.test.ts",
+    "fault:crash": "pnpm --filter @collab/api exec tsx scripts/crash-recovery.ts",
+    "bench": "pnpm --filter @collab/api exec tsx scripts/bench.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
