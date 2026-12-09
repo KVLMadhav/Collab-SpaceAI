@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FocusEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   can,
@@ -16,23 +16,48 @@ import { TYPE_LABEL, type SheetContext } from '../sheets/common.tsx';
 import { ContentView } from '../sheets/ContentView.tsx';
 import { HistoryPanel } from '../sheets/HistoryPanel.tsx';
 import { LinksPanel } from '../sheets/LinksPanel.tsx';
-import { useSheetContent, type SaveStatus } from '../sheets/useSheetContent.ts';
 import { DiagramEditor } from '../sheets/editors/DiagramEditor.tsx';
 import { NoteEditor } from '../sheets/editors/NoteEditor.tsx';
 import { RichTextEditor } from '../sheets/editors/RichTextEditor.tsx';
 import { TableEditor } from '../sheets/editors/TableEditor.tsx';
 import { TaskBoardEditor } from '../sheets/editors/TaskBoardEditor.tsx';
 import { useWorkspace } from './WorkspacePage.tsx';
+import { useCollabSheet, type Peer } from '../collab/useCollabSheet.ts';
+import type { ProviderState } from '../collab/provider.ts';
+import type { CollabBinding } from '../collab/CollabText.tsx';
+import { ApiError } from '../api.ts';
 
-const STATUS_TEXT: Record<SaveStatus, string> = {
-  loading: 'Loading…',
-  saved: 'All changes saved',
-  dirty: 'Unsaved changes',
-  saving: 'Saving…',
-  conflict: 'Not saved: conflict',
-  invalid: 'Not saved',
-  error: 'Not saved: error',
-};
+/** Connection state in words. Shown to everyone; editors also see whether their edits are saved. */
+export function connectionText(st: ProviderState | null, canEdit: boolean): string {
+  if (!st) return 'Loading…';
+  switch (st.status) {
+    case 'connecting':
+      return 'Connecting…';
+    case 'reconnecting':
+      return st.unsaved ? 'Reconnecting… your changes are kept in this tab' : 'Reconnecting…';
+    case 'offline':
+      return st.unsaved ? 'Offline: your changes are kept in this tab until you reconnect' : 'Offline';
+    case 'failed':
+      return st.failure?.message ?? 'Disconnected';
+    case 'connected':
+      if (!canEdit) return 'Live: read only';
+      return st.unsaved ? 'Live: saving…' : 'Live: all changes saved';
+  }
+}
+
+/** CSS that outlines the item each collaborator is working on (works for every editor via data-item-id). */
+function focusCss(peers: Peer[]): string {
+  // Item IDs are validated as hex/dashes by the server; names are fully escaped for CSS strings.
+  const esc = (s: string) => [...s].map((ch) => (/[A-Za-z0-9 ]/.test(ch) ? ch : `\\${ch.codePointAt(0)!.toString(16)} `)).join('');
+  return peers
+    .filter((p) => p.focus && /^[0-9a-fA-F-]+$/.test(p.focus.itemId) && /^#[0-9a-fA-F]{6}$/.test(p.user.color))
+    .map(
+      (p) =>
+        `[data-item-id="${p.focus!.itemId}"]{outline:2px solid ${p.user.color};outline-offset:1px;position:relative}` +
+        `[data-item-id="${p.focus!.itemId}"]::after{content:"${esc(p.user.name)}";position:absolute;top:-0.9em;right:0;font-size:11px;color:#fff;background:${p.user.color};padding:0 4px;border-radius:3px;pointer-events:none}`,
+    )
+    .join('\n');
+}
 
 const isTyping = (el: EventTarget | null) =>
   el instanceof HTMLElement && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || !!el.closest('[role="dialog"]'));
@@ -52,9 +77,22 @@ export function SheetPage() {
     [workspaceId, sheetId],
   );
   const members = useLoad(() => client.members(workspaceId), [workspaceId]);
-  const doc = useSheetContent(workspaceId, sheetId, sheet.data?.type ?? null);
+  const live = useCollabSheet(workspaceId, sheetId, sheet.data?.type ?? null);
+  const st = live.state;
   const [label, setLabel] = useState('');
   const [labelError, setLabelError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<unknown>(null);
+  const [savedVersion, setSavedVersion] = useState<string | null>(null);
+  const [historyKey, setHistoryKey] = useState(0);
+
+  // Development-only hook for the two-browser test: read what this client currently shows.
+  useEffect(() => {
+    if (!import.meta.env.DEV || !live.provider) return;
+    (window as unknown as { __collab?: unknown }).__collab = {
+      content: () => JSON.parse(JSON.stringify(live.provider!.doc ? live.content : null)),
+      provider: live.provider,
+    };
+  });
 
   const toggleParam = (key: string, on: boolean) => {
     const next = new URLSearchParams(search);
@@ -63,19 +101,18 @@ export function SheetPage() {
     setSearch(next, { replace: true });
   };
 
-  // Keyboard: Escape returns to the workspace overview; Ctrl/Cmd+S saves now.
+  // Keyboard: Escape returns to the workspace overview. Ctrl/Cmd+S is swallowed: every edit is saved live.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        void doc.saveNow();
       } else if (e.key === 'Escape' && !isTyping(e.target)) {
         navigate(`/w/${workspaceId}`);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [doc, navigate, workspaceId]);
+  }, [navigate, workspaceId]);
 
   const back = (
     <Link to={`/w/${workspaceId}`} className="back-link">
@@ -94,33 +131,75 @@ export function SheetPage() {
   }
   if (!sheet.data) return null;
   const s = sheet.data;
-  const canEdit = can(workspace.role, 'sheet.update') && s.status === 'ACTIVE';
+  const roleCanEdit = can(workspace.role, 'sheet.update') && s.status === 'ACTIVE';
+  // The server has the last word: a role change or archive applies live, without a reload.
+  const canEdit = roleCanEdit && !!st && st.canEdit && st.status !== 'failed';
   const ctx: SheetContext = { workspaceId, sheetId, sheets: all.data ?? [], members: members.data?.items ?? [] };
-  const dirty = doc.status === 'dirty' || doc.status === 'saving' || doc.status === 'invalid' || doc.status === 'conflict';
+  const binding: CollabBinding = {
+    sources: live.sources,
+    setText: live.setText,
+    setCursor: live.setCursor,
+    anchor: live.anchor,
+    resolve: live.resolve,
+    current: live.current,
+    peers: live.peers,
+    readOnly: !canEdit,
+  };
 
   async function saveVersion() {
     const parsed = label.trim() ? revisionLabelSchema.safeParse(label) : null;
     if (parsed && !parsed.success) return setLabelError('Version names are 1 to 100 characters.');
     setLabelError(null);
-    const res = await doc.saveNow({ checkpoint: true, ...(parsed?.success ? { label: parsed.data } : {}) });
-    if (res) setLabel('');
+    setActionError(null);
+    try {
+      const res = await client.checkpoint(workspaceId, sheetId, parsed?.success ? parsed.data : undefined);
+      setLabel('');
+      setSavedVersion(`Saved version ${res.revisionsCreated.at(-1)?.number ?? ''}`.trim());
+      setHistoryKey((k) => k + 1);
+    } catch (e) {
+      setActionError(e);
+    }
+  }
+
+  async function restore(revisionId: string) {
+    // The head version moves with live snapshots, so retry a few times on a stale base version.
+    live.provider?.expectReset();
+    for (let attempt = 0; ; attempt++) {
+      const head = await client.content(workspaceId, sheetId);
+      try {
+        await client.restoreRevision(workspaceId, sheetId, revisionId, head.version);
+        break;
+      } catch (e) {
+        if (!(e instanceof ApiError && e.code === 'STALE_VERSION') || attempt >= 4) throw e;
+        await new Promise((r) => setTimeout(r, 200 * (attempt + 1)));
+      }
+    }
+    setHistoryKey((k) => k + 1);
+    await reloadSheets();
+  }
+
+  function onFocusItem(e: FocusEvent<HTMLDivElement>) {
+    const item = (e.target as HTMLElement).closest('[data-item-id]');
+    live.setFocus(item ? { itemId: item.getAttribute('data-item-id')! } : null);
   }
 
   function editor() {
-    const content = doc.draft;
-    if (doc.status === 'loading' || content === null) return <Status kind="loading">Loading content…</Status>;
+    const content = live.content;
+    if (st?.status === 'failed' && !st.synced) return <ErrorState error={new ApiError(404, st.failure?.code ?? 'NOT_FOUND', st.failure?.message ?? 'Not available')} />;
+    if (!st?.synced || content === null) return <Status kind="loading">Loading content…</Status>;
     if (!canEdit) return <ContentView type={s.type} content={content} ctx={ctx} />;
+    const common = { onChange: live.edit, ctx, collab: binding };
     switch (s.type) {
       case 'RICH_TEXT':
-        return <RichTextEditor content={content as RichTextContent} onChange={doc.edit} ctx={ctx} />;
+        return <RichTextEditor content={content as RichTextContent} {...common} />;
       case 'TABLE':
-        return <TableEditor content={content as TableContent} onChange={doc.edit} ctx={ctx} />;
+        return <TableEditor content={content as TableContent} {...common} />;
       case 'TASK_BOARD':
-        return <TaskBoardEditor content={content as TaskBoardContent} onChange={doc.edit} ctx={ctx} />;
+        return <TaskBoardEditor content={content as TaskBoardContent} {...common} />;
       case 'DIAGRAM':
-        return <DiagramEditor content={content as DiagramContent} onChange={doc.edit} ctx={ctx} />;
+        return <DiagramEditor content={content as DiagramContent} {...common} />;
       case 'NOTE':
-        return <NoteEditor content={content as NoteContent} onChange={doc.edit} ctx={ctx} />;
+        return <NoteEditor content={content as NoteContent} {...common} />;
     }
   }
 
@@ -139,56 +218,67 @@ export function SheetPage() {
             <button aria-pressed={showHistory} onClick={() => toggleParam('history', !showHistory)}>
               History
             </button>
+            <span role="status" aria-live="polite" className={`save-state conn-${st?.status ?? 'loading'}${st?.unsaved ? ' unsaved' : ''}`}>
+              {connectionText(st, canEdit)}
+            </span>
             {canEdit && (
               <>
-                <span role="status" aria-live="polite" className={`save-state save-${doc.status}`}>
-                  {STATUS_TEXT[doc.status]}
-                  {doc.server && doc.status === 'saved' ? ` (edit ${doc.server.version})` : ''}
-                </span>
-                <button disabled={doc.status !== 'dirty'} onClick={() => void doc.saveNow()}>
-                  Save now
-                </button>
                 <label className="inline">
                   Version name
                   <input value={label} maxLength={100} placeholder="optional" onChange={(e) => setLabel(e.target.value)} />
                 </label>
-                <button disabled={doc.status === 'conflict' || doc.status === 'invalid' || doc.status === 'loading'} onClick={() => void saveVersion()}>
+                <button disabled={st?.status !== 'connected'} onClick={() => void saveVersion()}>
                   Save version
                 </button>
               </>
             )}
           </div>
+          <PeerList peers={live.peers} sheets={ctx.sheets} />
         </header>
         {s.status === 'ARCHIVED' && <Status kind="info">This sheet is archived. Restore it from the sidebar to edit it.</Status>}
-        {!can(workspace.role, 'sheet.update') && <Status kind="info">You have read-only access.</Status>}
+        {(!can(workspace.role, 'sheet.update') || (st?.status === 'connected' && !st.canEdit && s.status === 'ACTIVE')) && <Status kind="info">You have read-only access.</Status>}
         {labelError && <Status kind="error">{labelError}</Status>}
-        {doc.message && <Status kind="error">{doc.message}</Status>}
-        {doc.status === 'conflict' && (
-          <div className="status status-error" role="alert">
-            Someone saved a newer version{doc.conflictVersion ? ` (edit ${doc.conflictVersion})` : ''} while you were editing. Your changes are not saved yet.
-            <div className="toolbar">
-              <button onClick={() => void doc.discardMine()}>Load their version (discard mine)</button>
-              <button onClick={() => void doc.overwriteWithMine()}>Keep mine (overwrite)</button>
-            </div>
+        {savedVersion && <Status kind="info">{savedVersion}</Status>}
+        {actionError !== null && <ErrorState error={actionError} />}
+        {st?.notice && (
+          <div className="status status-info" role="alert">
+            {st.notice} <button className="link-button" onClick={() => live.provider?.dismissNotice()}>Dismiss</button>
           </div>
         )}
-        {doc.status === 'error' && doc.error !== null && <ErrorState error={doc.error} />}
-        {editor()}
-        <LinksPanel ctx={ctx} refreshKey={doc.server?.version} />
+        {live.problems.length > 0 && canEdit && <Status kind="info">Will be fixed when saved: {live.problems[0]}</Status>}
+        <style>{focusCss(live.peers)}</style>
+        <div onFocusCapture={onFocusItem} onBlurCapture={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && live.setFocus(null)}>
+          {editor()}
+        </div>
+        <LinksPanel ctx={ctx} refreshKey={`${historyKey}-${live.state?.snapshotVersion ?? 0}`} />
       </div>
       {showHistory && (
         <HistoryPanel
           type={s.type}
           ctx={ctx}
           canRestore={canEdit}
-          restoreBlockedReason={dirty ? 'Save or discard your unsaved changes before restoring.' : null}
-          refreshKey={`${doc.server?.version}-${doc.server?.latestRevision?.number}`}
-          onRestore={async (id) => {
-            await doc.restore(id);
-            await reloadSheets();
-          }}
+          restoreBlockedReason={st?.unsaved ? 'Wait until your changes are saved before restoring.' : st?.status !== 'connected' ? 'Reconnect before restoring.' : null}
+          refreshKey={`${historyKey}-${live.state?.snapshotVersion ?? 0}`}
+          onRestore={restore}
         />
       )}
     </div>
+  );
+}
+
+/** Everyone else in this sheet right now (from awareness: in memory, never stored). */
+function PeerList({ peers, sheets }: { peers: Peer[]; sheets: { id: string }[] }) {
+  void sheets;
+  const people = [...new Map(peers.map((p) => [p.user.id, p])).values()];
+  if (people.length === 0) return <p className="meta peers">Only you are here.</p>;
+  return (
+    <ul className="peers" aria-label="People in this sheet">
+      {people.map((p) => (
+        <li key={p.user.id} data-peer-id={p.user.id}>
+          <span className="peer-dot" style={{ background: p.user.color }} aria-hidden="true" /> {p.user.name}
+          {p.cursor ? ' (typing)' : p.focus ? ' (editing)' : ''}
+        </li>
+      ))}
+    </ul>
   );
 }

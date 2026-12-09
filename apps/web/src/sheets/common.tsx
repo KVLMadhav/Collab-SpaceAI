@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { MemberDto, SheetDto, SheetType } from '@collab/shared';
+import type { CollabBinding } from '../collab/CollabText.tsx';
 
 export const TYPE_LABEL: Record<SheetType, string> = {
   RICH_TEXT: 'Rich text',
@@ -24,6 +25,8 @@ export interface EditorProps<C> {
   content: C;
   onChange: (next: C) => void;
   ctx: SheetContext;
+  /** Present when the sheet is edited in real time: text boxes bind to the shared text directly. */
+  collab?: CollabBinding;
 }
 
 /** Swap item i with item j (bounds-checked) and return a new array. */

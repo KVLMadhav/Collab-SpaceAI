@@ -22,6 +22,10 @@ import { createSheetService } from './modules/sheets/service.ts';
 import { sheetRoutes } from './modules/sheets/routes.ts';
 import { createSheetContentService } from './modules/sheets/content-service.ts';
 import { healthRoutes } from './modules/health/routes.ts';
+import websocket from '@fastify/websocket';
+import { COLLAB_MAX_MESSAGE_BYTES } from '@collab/shared';
+import { CollabHub } from './modules/collaboration/hub.ts';
+import { collaborationRoutes } from './modules/collaboration/routes.ts';
 
 const REQUEST_ID = /^[A-Za-z0-9._-]{8,64}$/;
 
@@ -107,7 +111,7 @@ export async function buildApp(deps: Deps, logger: FastifyServerOptions['logger'
   // General per-IP limit shared across instances through Redis. Login has its own stricter limit.
   await app.register(rateLimit, {
     global: true,
-    max: 600,
+    max: deps.config.RATE_LIMIT_MAX,
     timeWindow: '1 minute',
     redis: deps.redis,
     nameSpace: 'rl:global:',
@@ -122,14 +126,43 @@ export async function buildApp(deps: Deps, logger: FastifyServerOptions['logger'
     transform: jsonSchemaTransform,
   });
   await app.register(swaggerUi, { routePrefix: '/docs' });
+  // Frames above the limit close the socket with 1009 before any parsing.
+  await app.register(websocket, { options: { maxPayload: COLLAB_MAX_MESSAGE_BYTES } });
 
   const identity = createIdentityService(deps.pool, deps.tokens, deps.config.REFRESH_TOKEN_TTL_DAYS);
   await app.register(authPlugin, { identity });
   await app.register(healthRoutes);
+  const contents = createSheetContentService(deps.pool, { autosaveIntervalMs: deps.config.REVISION_AUTOSAVE_INTERVAL_SECONDS * 1000 });
+  const c = deps.config;
+  const hub = new CollabHub(
+    deps.pool,
+    deps.redis,
+    identity,
+    contents,
+    app.log,
+    {
+      maxConnections: c.COLLAB_MAX_CONNECTIONS,
+      maxConnectionsPerUser: c.COLLAB_MAX_CONNECTIONS_PER_USER,
+      maxConnectionsPerRoom: c.COLLAB_MAX_CONNECTIONS_PER_ROOM,
+      snapshotDebounceMs: c.COLLAB_SNAPSHOT_DEBOUNCE_MS,
+      snapshotMaxWaitMs: c.COLLAB_SNAPSHOT_MAX_WAIT_MS,
+      persistDelayMs: c.COLLAB_PERSIST_DELAY_MS,
+      roomIdleMs: c.COLLAB_ROOM_IDLE_MS,
+      compactAfterUpdates: c.COLLAB_COMPACT_AFTER_UPDATES,
+      heartbeatMs: c.COLLAB_HEARTBEAT_MS,
+      authRecheckMs: c.COLLAB_AUTH_RECHECK_MS,
+    },
+    c.REDIS_URL,
+  );
+  contents.setCollabHooks(hub);
+  app.decorate('collab', hub);
+  // Close sockets and flush rooms before the pool and Redis are closed.
+  app.addHook('preClose', async () => hub.close());
+
   await app.register(identityRoutes(identity), { prefix: '/api/v1' });
   await app.register(workspaceRoutes(createWorkspaceService(deps.pool)), { prefix: '/api/v1' });
-  const contents = createSheetContentService(deps.pool, { autosaveIntervalMs: deps.config.REVISION_AUTOSAVE_INTERVAL_SECONDS * 1000 });
   await app.register(sheetRoutes(createSheetService(deps.pool), contents), { prefix: '/api/v1' });
+  await app.register(collaborationRoutes(hub), { prefix: '/api/v1' });
 
   return app;
 }

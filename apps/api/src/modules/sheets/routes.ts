@@ -54,13 +54,18 @@ export function sheetRoutes(sheets: SheetService, contents: SheetContentService)
       sheets.move(actorOf(req), req.params.workspaceId, req.params.sheetId, req.body.index),
     );
 
-    r.post(`${base}/:sheetId/archive`, { schema: { tags, params: sheetParams, response: { 200: sheetDto } } }, async (req) =>
-      sheets.setArchived(actorOf(req), req.params.workspaceId, req.params.sheetId, true),
-    );
+    // Archived sheets are read-only: live editors are downgraded at once (and upgraded again on restore).
+    r.post(`${base}/:sheetId/archive`, { schema: { tags, params: sheetParams, response: { 200: sheetDto } } }, async (req) => {
+      const res = await sheets.setArchived(actorOf(req), req.params.workspaceId, req.params.sheetId, true);
+      app.collab.notifyAuthChange({ workspaceId: req.params.workspaceId, sheetId: req.params.sheetId });
+      return res;
+    });
 
-    r.post(`${base}/:sheetId/restore`, { schema: { tags, params: sheetParams, response: { 200: sheetDto } } }, async (req) =>
-      sheets.setArchived(actorOf(req), req.params.workspaceId, req.params.sheetId, false),
-    );
+    r.post(`${base}/:sheetId/restore`, { schema: { tags, params: sheetParams, response: { 200: sheetDto } } }, async (req) => {
+      const res = await sheets.setArchived(actorOf(req), req.params.workspaceId, req.params.sheetId, false);
+      app.collab.notifyAuthChange({ workspaceId: req.params.workspaceId, sheetId: req.params.sheetId });
+      return res;
+    });
 
     r.post(`${base}/:sheetId/duplicate`, { schema: { tags, params: sheetParams, body: duplicateSheetBody, response: { 201: sheetDto } } }, async (req, reply) =>
       reply.code(201).send(await sheets.duplicate(actorOf(req), req.params.workspaceId, req.params.sheetId, req.body.title)),
@@ -68,6 +73,7 @@ export function sheetRoutes(sheets: SheetService, contents: SheetContentService)
 
     r.delete(`${base}/:sheetId`, { schema: { tags, params: sheetParams } }, async (req, reply) => {
       await sheets.remove(actorOf(req), req.params.workspaceId, req.params.sheetId);
+      app.collab.notifyAuthChange({ workspaceId: req.params.workspaceId, sheetId: req.params.sheetId });
       return reply.code(204).send();
     });
 

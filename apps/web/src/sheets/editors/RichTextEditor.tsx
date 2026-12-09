@@ -11,6 +11,7 @@ import {
 } from '@collab/shared';
 import { newId, swap, type EditorProps } from '../common.tsx';
 import { RichTextView } from '../ContentView.tsx';
+import { CollabTextarea } from '../../collab/CollabText.tsx';
 
 const BLOCK_LABEL: Record<RichTextBlockType, string> = {
   heading: 'Heading',
@@ -66,7 +67,7 @@ function SpanInput({ spans, onChange, label, onFocus }: { spans: Span[]; onChang
   );
 }
 
-export function RichTextEditor({ content, onChange, ctx }: EditorProps<RichTextContent>) {
+export function RichTextEditor({ content, onChange, ctx, collab }: EditorProps<RichTextContent>) {
   const [focused, setFocused] = useState<string | null>(null);
   const [linkTarget, setLinkTarget] = useState('');
   const blocks = content.blocks;
@@ -79,6 +80,12 @@ export function RichTextEditor({ content, onChange, ctx }: EditorProps<RichTextC
     if (!target) return;
     const link: Span = { text: target.title, link: { kind: 'sheet', sheetId: target.id } };
     const i = blocks.findIndex((b) => b.id === focused && 'spans' in b);
+    if (collab && i >= 0) {
+      // Append the link's shorthand to the shared text, so concurrent typing in the block is kept.
+      const before = collab.sources[blocks[i]!.id] ?? '';
+      collab.setText({ collection: 'blocks', itemId: blocks[i]!.id, field: 'text' }, before, `${before} ${spansToMarkdown([link])}`);
+      return;
+    }
     if (i >= 0) {
       const b = blocks[i] as Extract<RichTextBlock, { spans: Span[] }>;
       update(i, { ...b, spans: [...b.spans, { text: ' ' }, link] });
@@ -120,11 +127,27 @@ export function RichTextEditor({ content, onChange, ctx }: EditorProps<RichTextC
               <button aria-label={`Move block ${i + 1} down`} disabled={i === blocks.length - 1} onClick={() => set(swap(blocks, i, i + 1))}>↓</button>
               <button aria-label={`Delete block ${i + 1}`} onClick={() => set(blocks.filter((_, j) => j !== i))}>✕</button>
             </div>
-            {'spans' in b && <SpanInput label={`Block ${i + 1} text`} spans={b.spans} onFocus={() => setFocused(b.id)} onChange={(spans) => update(i, { ...b, spans })} />}
+            {'spans' in b &&
+              (collab ? (
+                <CollabTextarea
+                  aria-label={`Block ${i + 1} text`}
+                  path={{ collection: 'blocks', itemId: b.id, field: 'text' }}
+                  value={collab.sources[b.id] ?? ''}
+                  rows={Math.min(8, 1 + (collab.sources[b.id] ?? '').split('\n').length)}
+                  binding={collab}
+                  onFocus={() => setFocused(b.id)}
+                />
+              ) : (
+                <SpanInput label={`Block ${i + 1} text`} spans={b.spans} onFocus={() => setFocused(b.id)} onChange={(spans) => update(i, { ...b, spans })} />
+              ))}
             {b.type === 'code' && (
               <>
                 <input aria-label={`Block ${i + 1} language`} placeholder="language" value={b.language} onChange={(e) => update(i, { ...b, language: e.target.value.replace(/[^A-Za-z0-9+#._-]/g, '').slice(0, 40) })} />
-                <textarea aria-label={`Block ${i + 1} code`} className="code" value={b.text} onChange={(e) => update(i, { ...b, text: e.target.value })} />
+                {collab ? (
+                  <CollabTextarea aria-label={`Block ${i + 1} code`} className="code" path={{ collection: 'blocks', itemId: b.id, field: 'text' }} value={b.text} binding={collab} />
+                ) : (
+                  <textarea aria-label={`Block ${i + 1} code`} className="code" value={b.text} onChange={(e) => update(i, { ...b, text: e.target.value })} />
+                )}
               </>
             )}
           </li>

@@ -216,3 +216,19 @@ export const linkedSheetDto = z.object({
 export type LinkedSheetDto = z.infer<typeof linkedSheetDto>;
 export const sheetLinksDto = z.object({ outgoing: z.array(linkedSheetDto), backlinks: z.array(linkedSheetDto) });
 export type SheetLinksDto = z.infer<typeof sheetLinksDto>;
+
+// ---------------------------------------------------------------------------------------------
+// Real-time collaboration (Day 3)
+// ---------------------------------------------------------------------------------------------
+/** "Save version" from the shared document (no baseVersion: the CRDT already merged concurrent edits). */
+export const createCheckpointBody = z.object({ label: revisionLabelSchema.optional() }).strict();
+
+/** Who has which sheet open. Display names only: no email addresses. Entries expire without a heartbeat. */
+export const presenceEntryDto = z.object({
+  userId: z.string().uuid(),
+  displayName: z.string(),
+  color: z.string(),
+  sheetIds: z.array(z.string().uuid()),
+});
+export type PresenceEntryDto = z.infer<typeof presenceEntryDto>;
+export const workspacePresenceDto = z.object({ items: z.array(presenceEntryDto) });

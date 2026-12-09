@@ -3,12 +3,12 @@
 A secure collaborative workspace: multiple sheet types, real-time editing, comments, tasks,
 permissions, version history and workspace-aware AI. Built milestone by milestone; see
 [`docs/implementation-plan.md`](docs/implementation-plan.md) for status and
-[`docs/day-2-report.md`](docs/day-2-report.md) for the latest verified evidence ([Day 1](docs/day-1-report.md)).
+[`docs/day-3-report.md`](docs/day-3-report.md) for the latest verified evidence ([Day 1](docs/day-1-report.md), [Day 2](docs/day-2-report.md)).
 
-**Current state: Day 2.** Identity, workspaces, roles and the sheet catalog (Day 1); validated content for all five
-sheet types, editors, conflict detection on stale saves, immutable version history with restore, cross-sheet links and
-backlinks, focus view (Day 2). Real-time collaboration, comments and AI are not built yet: two people editing the same
-sheet get a conflict, not a merge.
+**Current state: Day 3.** Identity, workspaces, roles and the sheet catalog (Day 1); validated content for all five
+sheet types, editors, version history with restore, links, focus view (Day 2); real-time co-editing with Yjs over
+authenticated WebSocket rooms, live cursors and presence, reconnect with offline edits, restore epochs (Day 3).
+Comments, notifications and AI are not built yet.
 
 ## Stack
 
@@ -18,7 +18,8 @@ sheet get a conflict, not a merge.
 | API | Node 22 + Fastify 5 (`apps/api`) | Fast, schema-first, good plugin ecosystem |
 | Validation | Zod schemas in `packages/shared` | Same rules in browser and server; also generates OpenAPI |
 | Database | PostgreSQL 16, plain SQL migrations | Constraints do real safety work (unique positions, same-workspace links) |
-| Cache / limits | Redis 7 | Login rate limits now; presence and pub/sub on Day 3 |
+| Cache / limits | Redis 7 | Rate limits, presence (TTL), pub/sub between API instances |
+| Real time | Yjs CRDT + WebSockets (`@fastify/websocket`) | Merges concurrent and offline edits; see Day 3 report |
 | Web | React 19 + Vite + React Router (`apps/web`) | Smallest real client |
 | Passwords | Argon2id (`@node-rs/argon2`) | OWASP's first recommendation |
 
@@ -43,7 +44,9 @@ pnpm dev:api                               # http://127.0.0.1:4000  (API docs at
 pnpm dev:web                               # http://localhost:5173  (proxies /api to the API)
 # optional, with both servers running and Chrome installed:
 CHROME_PATH=/usr/bin/google-chrome pnpm test:e2e        # Day 1 flow
-CHROME_PATH=/usr/bin/google-chrome pnpm test:e2e:day2   # editors, history, restore, focus view, conflicts
+CHROME_PATH=/usr/bin/google-chrome pnpm test:e2e:day2   # editors, history, restore, focus view
+CHROME_PATH=/usr/bin/google-chrome pnpm test:e2e:day3   # two users, two browsers, live editing (starts its own API; needs dev:web)
+pnpm load:collab                                         # WebSocket load test against dev:api
 ```
 
 ## Layout
@@ -59,8 +62,10 @@ apps/api/src/
                          content + optimistic concurrency, revisions, restore, links
   modules/audit          audit events (secrets stripped)
   modules/health         /health/live, /health/ready
-  modules/{collaboration,discussion,notification,ai}   placeholders for Days 3-5
+  modules/collaboration  WebSocket rooms, Yjs sync, presence, persistence/compaction, epochs
+  modules/{discussion,notification,ai}   placeholders for Days 4-5
 apps/web/src             login, workspace list, sheet sidebar, overview, focus view,
                          editors for all five types, history + restore
-packages/shared/src      roles + permission table, sheet content schemas, API contracts
+packages/shared/src      roles + permission table, sheet content schemas, API contracts,
+                         collab/ (CRDT document layout, wire protocol, convergence tests)
 ```

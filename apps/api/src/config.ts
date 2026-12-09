@@ -21,10 +21,28 @@ const envSchema = z
       .enum(['true', 'false'])
       .default('true')
       .transform((v) => v === 'true'),
+    /** General per-IP request limit per minute (shared across instances through Redis). */
+    RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(600),
     LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(10),
     LOGIN_RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().min(1).default(60),
     /** A save seals un-historied head content into an autosave revision after this long (default 10 min). */
     REVISION_AUTOSAVE_INTERVAL_SECONDS: z.coerce.number().int().min(0).max(86_400).default(600),
+    // Real-time collaboration (Day 3)
+    COLLAB_MAX_CONNECTIONS: z.coerce.number().int().min(1).default(2000),
+    COLLAB_MAX_CONNECTIONS_PER_USER: z.coerce.number().int().min(1).default(20),
+    COLLAB_MAX_CONNECTIONS_PER_ROOM: z.coerce.number().int().min(1).default(100),
+    /** Head snapshot (sheet_contents) is written this long after the last edit, at most COLLAB_SNAPSHOT_MAX_WAIT_MS after the first. */
+    COLLAB_SNAPSHOT_DEBOUNCE_MS: z.coerce.number().int().min(0).default(1000),
+    COLLAB_SNAPSHOT_MAX_WAIT_MS: z.coerce.number().int().min(0).default(5000),
+    /** Updates are batched into one database row at most this often. */
+    COLLAB_PERSIST_DELAY_MS: z.coerce.number().int().min(0).default(100),
+    /** A room with no connections is flushed, compacted and unloaded after this long. */
+    COLLAB_ROOM_IDLE_MS: z.coerce.number().int().min(0).default(30_000),
+    /** Compact the update log into the snapshot after this many stored rows. */
+    COLLAB_COMPACT_AFTER_UPDATES: z.coerce.number().int().min(1).default(200),
+    COLLAB_HEARTBEAT_MS: z.coerce.number().int().min(100).default(15_000),
+    /** Backstop: every connection's session and role are rechecked this often (events recheck at once). */
+    COLLAB_AUTH_RECHECK_MS: z.coerce.number().int().min(100).default(30_000),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production' && !env.COOKIE_SECURE) {

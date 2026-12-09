@@ -68,3 +68,12 @@ input.narrow { width: 80px !important; }
 .links-panel { display: flex; gap: 32px; border-top: 1px solid #eee; margin-top: 16px; }
 .sheet-cards { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
 .sheet-cards li { background: #fff; border: 1px solid #ddd; border-radius: 6px; padding: 10px; }
+/* Day 3: real-time collaboration */
+.collab-text { position: relative; }
+.remote-caret { position: absolute; width: 0; border-left: 2px solid; pointer-events: none; }
+.remote-caret-label { position: absolute; top: -1.3em; left: -2px; font-size: 11px; color: #fff; padding: 0 4px; border-radius: 3px; white-space: nowrap; }
+.peers { list-style: none; display: flex; gap: 12px; padding: 0; margin: 4px 0; font-size: 0.9em; }
+.peer-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: middle; }
+.save-state.conn-reconnecting, .save-state.conn-offline { color: #a65d00; }
+.save-state.conn-failed { color: #a33; }
+.presence-list { list-style: none; padding: 0; font-size: 0.9em; }
