@@ -45,7 +45,10 @@ export class NotificationStreams {
   ) {
     this.channel = `notify:${new URL(redisUrl).pathname.replace('/', '') || '0'}:user`;
     this.sub = redis.duplicate();
-    void this.sub.subscribe(this.channel);
+    this.sub.on('error', (err: Error) => log.warn({ err: err.message }, 'notifications: redis subscriber error'));
+    // A rejected subscribe (Redis gone during startup or shutdown) must not become an unhandled rejection;
+    // ioredis re-subscribes on reconnect.
+    this.sub.subscribe(this.channel).catch((err: Error) => log.warn({ err: err.message }, 'notifications: subscribe failed'));
     this.sub.on('message', (_ch: string, message: string) => {
       try {
         const { userId, id } = JSON.parse(message) as { userId: string; id: string };

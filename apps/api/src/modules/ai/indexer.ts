@@ -1,3 +1,4 @@
+import type { Metrics } from '../../lib/metrics.ts';
 import { randomUUID } from 'node:crypto';
 import type pg from 'pg';
 import { anchorFromStored, describeAnchor, upgradeSheetContent, type AnchorKind, type SheetType } from '@collab/shared';
@@ -47,6 +48,8 @@ export class AiIndexer {
   private kicked = false;
   /** sheetId -> earliest time to retry after a failure (in-memory backoff). */
   private backoff = new Map<string, { until: number; failures: number }>();
+  /** Day 7: index results (Prometheus); set by the app. */
+  metrics: Pick<Metrics, 'indexRuns'> | null = null;
 
   constructor(
     private pool: pg.Pool,
@@ -92,6 +95,11 @@ export class AiIndexer {
     return rows;
   }
 
+  /** Day 7: sheets whose index is behind their content (index lag), counted up to `cap`. */
+  async staleCount(cap = 1000): Promise<number> {
+    return (await this.staleSheets(this.pool, cap)).length;
+  }
+
   async runOnce(opts: { workspaceId?: string } = {}): Promise<IndexRunResult> {
     const run = this.doRun(opts);
     this.running = run;
@@ -117,12 +125,14 @@ export class AiIndexer {
         const n = await this.indexSheet(s.workspace_id, s.id);
         if (n === null) result.skipped++;
         else {
+          this.metrics?.indexRuns.inc({ result: 'indexed' });
           result.indexed++;
           result.chunks += n;
           this.backoff.delete(s.id);
         }
       } catch (err) {
         result.failed++;
+        this.metrics?.indexRuns.inc({ result: 'failed' });
         const failures = (b?.failures ?? 0) + 1;
         this.backoff.set(s.id, { failures, until: Date.now() + Math.min(300_000, 1000 * 2 ** failures) });
         // Error class/code only: messages from providers or SQL could quote content.

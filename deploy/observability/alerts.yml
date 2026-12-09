@@ -1,0 +1,141 @@
+# Prometheus alert rules for Collab Space AI (Day 7). Every alert names WHY it matters and the runbook
+# section in docs/observability.md with the safe first action. Metric names come from apps/api/src/lib/metrics.ts.
+# Gauges that read shared database state (dead letters, backlog, index lag) are reported by every API
+# instance, so the rules use max() rather than sum().
+# Validate: docker run --rm -v "$PWD/deploy/observability:/o" --entrypoint promtool prom/prometheus check rules /o/alerts.yml
+groups:
+  - name: collab-space-availability
+    rules:
+      - alert: ApiInstanceDown
+        expr: up{job="collab-api"} == 0
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: 'An API instance has not answered a metrics scrape for 2 minutes'
+          reason: 'Users on that instance lose live editing; unsaved edits stay in their browsers until they reconnect.'
+          runbook: 'docs/observability.md#apiinstancedown'
+      - alert: HighServerErrorRate
+        expr: |
+          sum(rate(csa_http_requests_total{status="5xx"}[5m]))
+            / clamp_min(sum(rate(csa_http_requests_total[5m])), 0.001) > 0.02
+        for: 10m
+        labels: { severity: page }
+        annotations:
+          summary: 'More than 2% of API requests fail with 5xx'
+          reason: 'Usually a dependency (PostgreSQL or Redis) is down; Redis down makes the shared rate limiter fail closed.'
+          runbook: 'docs/observability.md#highservererrorrate'
+      - alert: ApiLatencyHigh
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(csa_http_request_duration_seconds_bucket{route!~".*/ai/(ask|summary|decisions|task-proposals)|/api/v1/notifications/stream|/api/v1/collab/.*"}[5m]))) > 0.5
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: 'p95 latency of ordinary API routes above 500 ms'
+          reason: 'Local p95 was under 10 ms for small reads (docs/final-verification-report.md); 50x that means saturation or a slow database.'
+          runbook: 'docs/observability.md#apilatencyhigh'
+      - alert: EventLoopBlocked
+        expr: max(csa_nodejs_eventloop_lag_p99_seconds) > 0.2
+        for: 5m
+        labels: { severity: ticket }
+        annotations:
+          summary: 'Node.js event loop p99 lag above 200 ms'
+          reason: 'Every WebSocket on the instance waits behind the blocked loop: real-time latency rises for all rooms.'
+          runbook: 'docs/observability.md#eventloopblocked'
+
+  - name: collab-space-collaboration
+    rules:
+      - alert: CollabPersistLag
+        expr: max(csa_collab_persist_lag_seconds) > 30
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: 'Live edits have not reached PostgreSQL for more than 30 s'
+          reason: 'Edits are only in instance memory and in browsers. An instance crash now loses acknowledged-to-peers but unsaved work.'
+          runbook: 'docs/observability.md#collabpersistlag'
+      - alert: CollabPersistFailures
+        expr: sum(increase(csa_collab_persist_failures_total[5m])) > 0
+        for: 5m
+        labels: { severity: ticket }
+        annotations:
+          summary: 'Writes of the CRDT update log keep failing (they are retried)'
+          reason: 'Precedes CollabPersistLag; check database health and connection limits.'
+          runbook: 'docs/observability.md#collabpersistlag'
+      - alert: CollabSnapshotRejected
+        expr: sum(increase(csa_collab_snapshot_failures_total{kind="validation"}[15m])) > 0
+        labels: { severity: ticket }
+        annotations:
+          summary: 'A live document could not be stored as a valid head snapshot'
+          reason: 'The CRDT log keeps the edits, but REST reads, search and the assistant see an older head for that sheet.'
+          runbook: 'docs/observability.md#collabsnapshotrejected'
+      - alert: CollabAbnormalDisconnects
+        expr: |
+          sum(rate(csa_collab_connection_closes_total{code=~"abnormal|timeout|going_away"}[5m]))
+            / clamp_min(sum(rate(csa_collab_connections_opened_total[5m])), 0.01) > 0.5
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: 'Most new WebSocket connections end abnormally'
+          reason: 'Typical causes: a proxy or load balancer idle timeout shorter than the heartbeat, or instances restarting in a loop.'
+          runbook: 'docs/observability.md#collababnormaldisconnects'
+
+  - name: collab-space-background
+    rules:
+      - alert: OutboxDeadLetters
+        expr: max(csa_outbox_dead_letters) > 0
+        labels: { severity: ticket }
+        annotations:
+          summary: 'Notification events failed permanently after all retries'
+          reason: 'Those mentions/assignments never reached anyone. They need an operator decision (requeue or drop).'
+          runbook: 'docs/observability.md#outboxdeadletters'
+      - alert: NotificationBacklog
+        expr: max(csa_outbox_pending) > 200 or histogram_quantile(0.95, sum by (le) (rate(csa_notification_delay_seconds_bucket[10m]))) > 60
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: 'Notifications are delayed (backlog above 200 or p95 delay above 60 s)'
+          reason: 'No worker is running, or workers fail and back off.'
+          runbook: 'docs/observability.md#notificationbacklog'
+      - alert: SearchIndexLag
+        expr: max(csa_ai_index_lag_sheets) > 100
+        for: 15m
+        labels: { severity: ticket }
+        annotations:
+          summary: 'More than 100 sheets have a search index older than their content'
+          reason: 'Search and the assistant answer from older text (sources are marked older_version, never another workspace).'
+          runbook: 'docs/observability.md#searchindexlag'
+      - alert: SearchIndexFailures
+        expr: sum(increase(csa_ai_index_runs_total{result="failed"}[15m])) > 10
+        labels: { severity: ticket }
+        annotations:
+          summary: 'Indexing keeps failing'
+          reason: 'Usually the embedding provider (rate limit, key, dimension) or a database error.'
+          runbook: 'docs/observability.md#searchindexlag'
+      - alert: AssistantErrors
+        expr: |
+          sum(rate(csa_ai_requests_total{result!~"ok|insufficient_evidence|ai_rate_limited|ai_disabled|ai_cancelled"}[10m]))
+            / clamp_min(sum(rate(csa_ai_requests_total[10m])), 0.001) > 0.2
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: 'More than 20% of assistant requests fail (model error, timeout, bad output)'
+          reason: 'Provider outage, wrong model id, or the daily real-call budget ran out.'
+          runbook: 'docs/observability.md#assistanterrors'
+
+  - name: collab-space-security
+    rules:
+      - alert: AuthorizationDenialSpike
+        expr: sum(rate(csa_api_errors_total{code=~"FORBIDDEN|NOT_FOUND|UNAUTHENTICATED"}[5m])) > 5
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: 'Sustained authorization denials (more than 5 per second for 10 minutes)'
+          reason: 'Possible ID guessing or a broken client. Outsiders get 404 by design, so this is the signal for enumeration.'
+          runbook: 'docs/observability.md#authorizationdenialspike'
+      - alert: RateLimitingActive
+        expr: sum(rate(csa_api_errors_total{code=~"RATE_LIMITED|HTTP_429"}[5m])) > 1
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: 'Clients are being rate limited continuously'
+          reason: 'Credential stuffing, a looping client, or TRUST_PROXY misconfigured so everyone shares one address.'
+          runbook: 'docs/observability.md#ratelimitingactive'

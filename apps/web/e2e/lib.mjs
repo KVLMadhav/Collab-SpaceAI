@@ -61,6 +61,13 @@ export async function newUser(browser, name, { viewport = { width: 1366, height:
   const evidence = [];
   page.on('pageerror', (e) => evidence.push(`page error: ${e.message}`));
   page.on('console', (m) => m.type() === 'error' && evidence.push(`console: ${m.text()}`));
+  // Day 7: the containers serve a strict Content-Security-Policy; any violation is recorded as evidence.
+  await page.exposeFunction('__cspViolation', (v) => evidence.push(`csp violation: ${v}`));
+  await page.addInitScript(() =>
+    document.addEventListener('securitypolicyviolation', (e) =>
+      window.__cspViolation(`${e.violatedDirective} blocked ${e.blockedURI || 'inline'}`),
+    ),
+  );
   page.on('response', (r) => r.status() >= 500 && evidence.push(`HTTP ${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`));
   const email = `${name.toLowerCase()}-${run}@example.test`;
   await page.goto(`${WEB}/signup`);
@@ -90,7 +97,8 @@ export const call = (page, method, path, body) =>
  * `exclude` takes selectors to skip (only used for documented third-party or known issues).
  */
 export async function axe(page, { exclude = [] } = {}) {
-  if (!(await page.evaluate(() => 'axe' in window))) await page.addScriptTag({ content: AXE_SOURCE });
+  // Evaluated through the browser protocol, not a <script> tag, so the app's Content-Security-Policy does not block it.
+  if (!(await page.evaluate(() => 'axe' in window))) await page.evaluate(AXE_SOURCE);
   return page.evaluate(async (ex) => {
     const res = await window.axe.run(ex.length ? { exclude: ex.map((s) => [s]) } : document, {
       runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] },

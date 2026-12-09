@@ -101,6 +101,17 @@ const envSchema = z
     /** Run the background indexer in this process. */
     AI_INDEXER_ENABLED: bool('true'),
     AI_INDEXER_POLL_MS: z.coerce.number().int().min(50).default(2000),
+    // Day 7: operations
+    /** Bearer token for GET /metrics. Without it /metrics is served only outside production. */
+    METRICS_TOKEN: z.preprocess(
+      (v) => (v === '' ? undefined : v),
+      z.string().min(16, 'METRICS_TOKEN must be at least 16 characters').optional(),
+    ),
+    /** Interactive API docs at /docs. Default: on, except in production. */
+    API_DOCS_ENABLED: z
+      .enum(['true', 'false'])
+      .optional()
+      .transform((v) => (v === undefined ? undefined : v === 'true')),
   })
   .superRefine((env, ctx) => {
     if (env.AI_CHAT_PROVIDER === 'anthropic' && !env.ANTHROPIC_API_KEY) {

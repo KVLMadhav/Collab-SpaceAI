@@ -27,6 +27,7 @@ import { useCollabSheet, type Peer } from '../collab/useCollabSheet.ts';
 import type { ProviderState } from '../collab/provider.ts';
 import type { CollabBinding } from '../collab/CollabText.tsx';
 import { ApiError } from '../api.ts';
+import { useDynamicCss } from '../useDynamicCss.ts';
 
 /** Connection state in words. Shown to everyone; editors also see whether their edits are saved. */
 export function connectionText(st: ProviderState | null, canEdit: boolean): string {
@@ -94,6 +95,9 @@ export function SheetPage() {
 
   const contentReady = live.content !== null;
   const validTarget = !!targetItem && /^[0-9a-f-]{36}$/i.test(targetItem);
+  // Peer focus outlines and the linked-item highlight (CSSOM, allowed by the strict CSP).
+  useDynamicCss(focusCss(live.peers));
+  useDynamicCss(validTarget ? `[data-item-id="${targetItem}"]{outline:3px solid #f0b400;outline-offset:2px}` : '');
   useEffect(() => {
     if (!validTarget || !contentReady) return;
     // The editor may render a moment after the content arrives: retry briefly.
@@ -300,8 +304,6 @@ export function SheetPage() {
           </div>
         )}
         {live.problems.length > 0 && canEdit && <Status kind="info">Will be fixed when saved: {live.problems[0]}</Status>}
-        <style>{focusCss(live.peers)}</style>
-        {validTarget && <style>{`[data-item-id="${targetItem}"]{outline:3px solid #f0b400;outline-offset:2px}`}</style>}
         <div onFocusCapture={onFocusItem} onBlurCapture={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && live.setFocus(null)}>
           {editor()}
         </div>

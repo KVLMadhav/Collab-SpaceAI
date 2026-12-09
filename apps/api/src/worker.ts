@@ -13,8 +13,8 @@ import { buildAiProviders } from './modules/ai/providers.ts';
  */
 const config = loadConfig();
 const log = pino({ level: config.LOG_LEVEL });
-const pool = createPool(config.DATABASE_URL);
-const redis = createRedis(config.REDIS_URL);
+const pool = createPool(config.DATABASE_URL, { onIdleError: (err) => log.warn({ err: err.message }, 'postgres: idle connection lost') });
+const redis = createRedis(config.REDIS_URL, (err) => log.warn({ err: err.message }, 'redis: connection error'));
 const channel = `notify:${new URL(config.REDIS_URL).pathname.replace('/', '') || '0'}:user`;
 const worker = new OutboxWorker(pool, {
   leaseMs: config.OUTBOX_LEASE_MS,

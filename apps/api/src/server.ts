@@ -5,10 +5,13 @@ import { createTokenService } from './modules/identity/tokens.ts';
 import { buildApp } from './app.ts';
 
 const config = loadConfig();
-const pool = createPool(config.DATABASE_URL);
-const redis = createRedis(config.REDIS_URL);
+// Dependency errors are logged (message only, never connection strings) and the clients reconnect.
+let log: { warn: (o: object, m: string) => void } | null = null;
+const pool = createPool(config.DATABASE_URL, { onIdleError: (err) => log?.warn({ err: err.message }, 'postgres: idle connection lost') });
+const redis = createRedis(config.REDIS_URL, (err) => log?.warn({ err: err.message }, 'redis: connection error'));
 const tokens = createTokenService(config.JWT_SECRET, config.ACCESS_TOKEN_TTL_SECONDS);
 const app = await buildApp({ config, pool, redis, tokens });
+log = app.log;
 
 const shutdown = async (signal: string) => {
   app.log.info({ signal }, 'shutting down');

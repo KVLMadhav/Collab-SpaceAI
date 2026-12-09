@@ -1,3 +1,4 @@
+import type { Metrics } from '../../lib/metrics.ts';
 import { randomUUID } from 'node:crypto';
 import type pg from 'pg';
 import { MANDATORY_NOTIFICATION_TYPES, parseMentionIds, splitMentions, type NotificationType } from '@collab/shared';
@@ -37,6 +38,8 @@ export interface WorkerOptions {
   /** Called after commit for every new notification (live push). */
   publish?: (userId: string, notificationId: string) => void;
   log?: { warn: (obj: object, msg: string) => void; error: (obj: object, msg: string) => void };
+  /** Day 7: job results and delivery delay (Prometheus). */
+  metrics?: Pick<Metrics, 'outboxJobs' | 'notificationDelay'>;
   /** Test hooks: simulate a crash at a given point. */
   hooks?: {
     /** Inside the delivery transaction, after notifications were inserted, before commit. */
@@ -54,6 +57,7 @@ interface EventRow {
   idempotency_key: string;
   attempts: number;
   max_attempts: number;
+  created_at: Date;
 }
 
 export interface NewNotification {
@@ -279,7 +283,7 @@ export class OutboxWorker {
           SELECT id FROM outbox_events
            WHERE (status = 'pending' AND next_attempt_at <= $1) OR (status = 'processing' AND locked_until <= $1)
            ORDER BY id LIMIT $2 FOR UPDATE SKIP LOCKED)
-        RETURNING id::text, event_type, workspace_id, payload, idempotency_key, attempts, max_attempts`,
+        RETURNING id::text, event_type, workspace_id, payload, idempotency_key, attempts, max_attempts, created_at`,
       [now, this.opts.batchSize ?? 20, this.id, this.leaseMs],
     );
     return rows.sort((a, b) => Number(a.id) - Number(b.id));
@@ -315,6 +319,8 @@ export class OutboxWorker {
     } finally {
       client.release();
     }
+    this.opts.metrics?.outboxJobs.inc({ result: 'done' });
+    if (ev.created_at) this.opts.metrics?.notificationDelay.observe(Math.max(0, (Date.now() - new Date(ev.created_at).getTime()) / 1000));
     await this.opts.hooks?.afterCommit?.(ev.id);
     for (const c of created) this.opts.publish?.(c.userId, c.id);
     return created;
@@ -335,6 +341,7 @@ export class OutboxWorker {
         WHERE id = $1 AND locked_by = $2 AND status = 'processing'`,
       [ev.id, this.id, exhausted ? 'failed' : 'pending', message, this.clock(), delay],
     );
+    this.opts.metrics?.outboxJobs.inc({ result: exhausted ? 'dead' : 'retry' });
     if (exhausted) this.opts.log?.error({ eventId: ev.id, type: ev.event_type, attempts: ev.attempts }, 'outbox: event failed permanently');
     else
       this.opts.log?.warn(

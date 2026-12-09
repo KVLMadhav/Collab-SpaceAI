@@ -450,7 +450,7 @@ try {
   step('at 683 px wide (1366 px at 200% zoom) overview, rich text sheet and assistant need no horizontal scrolling');
 
   for (const u of users) {
-    const bad = u.evidence.filter((e) => e.startsWith('page error') || e.startsWith('HTTP 5'));
+    const bad = u.evidence.filter((e) => e.startsWith('page error') || e.startsWith('HTTP 5') || e.startsWith('csp violation'));
     assert.equal(bad.length, 0, `${u.name}: ${bad.join('; ')}`);
   }
   step(`no page errors or 5xx responses in any session; ${a11yReport.length} views scanned with axe-core, 0 violations`);
