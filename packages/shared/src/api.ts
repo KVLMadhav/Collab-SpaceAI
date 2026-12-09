@@ -101,3 +101,118 @@ export const errorBody = z.object({
   }),
 });
 export type ErrorBody = z.infer<typeof errorBody>;
+
+// ---------------------------------------------------------------------------------------------
+// Day 2: sheet content, revisions, links
+// ---------------------------------------------------------------------------------------------
+export const REVISION_REASONS = ['created', 'autosave', 'checkpoint', 'restore', 'duplicate'] as const;
+export type RevisionReason = (typeof REVISION_REASONS)[number];
+export const revisionLabelSchema = z.string().trim().min(1).max(100);
+
+/**
+ * Snapshot policy (first version):
+ * - Every save updates the sheet's head content and bumps its `version` (used for conflict checks).
+ * - A full immutable revision is written only when:
+ *   1. the sheet is created or duplicated,
+ *   2. the user asks for a named checkpoint ("Save version"),
+ *   3. a revision is restored (plus a seal of unsaved head content first), or
+ *   4. a save would overwrite head content that is not in history yet AND either a different person
+ *      made it or the latest revision is at least REVISION_AUTOSAVE_INTERVAL_MS old ("autosave").
+ * - Revisions are never updated or deleted, except when their sheet is permanently deleted.
+ */
+export const REVISION_AUTOSAVE_INTERVAL_MS = 10 * 60 * 1000;
+
+const jsonObject = z.record(z.string(), z.unknown());
+
+export const updateSheetContentBody = z.object({
+  /** The `version` the client's edit was based on. A stale value gets 409 STALE_VERSION. */
+  baseVersion: z.number().int().min(1),
+  content: jsonObject,
+  /** Also write a named revision of the new content. */
+  checkpoint: z.boolean().optional(),
+  label: revisionLabelSchema.optional(),
+});
+
+export const revisionDto = z.object({
+  id: z.string().uuid(),
+  number: z.number().int(),
+  reason: z.enum(REVISION_REASONS),
+  label: z.string().nullable(),
+  createdBy: z.string().uuid(),
+  createdByName: z.string(),
+  createdAt: z.string(),
+  schemaVersion: z.number().int(),
+  checksum: z.string(),
+  byteSize: z.number().int(),
+  contentVersion: z.number().int(),
+  restoredFromRevisionId: z.string().uuid().nullable(),
+});
+export type RevisionDto = z.infer<typeof revisionDto>;
+export const revisionDetailDto = revisionDto.extend({ content: jsonObject });
+export type RevisionDetailDto = z.infer<typeof revisionDetailDto>;
+
+export const sheetContentDto = z.object({
+  sheetId: z.string().uuid(),
+  type: sheetTypeSchema,
+  /** Increments on every saved change. Send it back as `baseVersion`. */
+  version: z.number().int(),
+  /** Always the current schema version: older stored snapshots are upgraded on read. */
+  schemaVersion: z.number().int(),
+  storedSchemaVersion: z.number().int(),
+  content: jsonObject,
+  checksum: z.string(),
+  byteSize: z.number().int(),
+  updatedBy: z.string().uuid(),
+  updatedAt: z.string(),
+  latestRevision: revisionDto.nullable(),
+  /** True when the head content is identical to the latest revision. */
+  headInHistory: z.boolean(),
+});
+export type SheetContentDto = z.infer<typeof sheetContentDto>;
+
+export const saveSheetContentResponse = sheetContentDto.extend({
+  unchanged: z.boolean(),
+  /** Revisions written by this request (an autosave seal and/or a checkpoint). */
+  revisionsCreated: z.array(revisionDto),
+});
+export type SaveSheetContentResponse = z.infer<typeof saveSheetContentResponse>;
+
+export const restoreRevisionBody = z.object({ baseVersion: z.number().int().min(1) });
+export const listRevisionsQuery = paginationQuery;
+export const compareRevisionQuery = z.object({ to: z.union([z.literal('current'), z.string().uuid()]).default('current') });
+
+const collectionDiff = z.object({
+  name: z.string(),
+  added: z.array(z.string()),
+  removed: z.array(z.string()),
+  changed: z.array(z.string()),
+  reordered: z.boolean(),
+});
+export const revisionComparisonDto = z.object({
+  from: z.object({ revisionId: z.string().uuid(), number: z.number().int(), checksum: z.string(), byteSize: z.number().int() }),
+  to: z.object({
+    revisionId: z.string().uuid().nullable(),
+    number: z.number().int().nullable(),
+    label: z.string(),
+    checksum: z.string(),
+    byteSize: z.number().int(),
+  }),
+  identical: z.boolean(),
+  checksumEqual: z.boolean(),
+  byteSizeDelta: z.number().int(),
+  collections: z.array(collectionDiff),
+  fieldsChanged: z.array(z.string()),
+});
+export type RevisionComparisonDto = z.infer<typeof revisionComparisonDto>;
+
+export const duplicateSheetBody = z.object({ title: sheetTitleSchema.optional() });
+
+export const linkedSheetDto = z.object({
+  id: z.string().uuid(),
+  title: z.string(),
+  type: sheetTypeSchema,
+  status: sheetStatusSchema,
+});
+export type LinkedSheetDto = z.infer<typeof linkedSheetDto>;
+export const sheetLinksDto = z.object({ outgoing: z.array(linkedSheetDto), backlinks: z.array(linkedSheetDto) });
+export type SheetLinksDto = z.infer<typeof sheetLinksDto>;

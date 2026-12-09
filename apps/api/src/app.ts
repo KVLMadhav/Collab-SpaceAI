@@ -20,6 +20,7 @@ import { createWorkspaceService } from './modules/workspace/service.ts';
 import { workspaceRoutes } from './modules/workspace/routes.ts';
 import { createSheetService } from './modules/sheets/service.ts';
 import { sheetRoutes } from './modules/sheets/routes.ts';
+import { createSheetContentService } from './modules/sheets/content-service.ts';
 import { healthRoutes } from './modules/health/routes.ts';
 
 const REQUEST_ID = /^[A-Za-z0-9._-]{8,64}$/;
@@ -127,7 +128,8 @@ export async function buildApp(deps: Deps, logger: FastifyServerOptions['logger'
   await app.register(healthRoutes);
   await app.register(identityRoutes(identity), { prefix: '/api/v1' });
   await app.register(workspaceRoutes(createWorkspaceService(deps.pool)), { prefix: '/api/v1' });
-  await app.register(sheetRoutes(createSheetService(deps.pool)), { prefix: '/api/v1' });
+  const contents = createSheetContentService(deps.pool, { autosaveIntervalMs: deps.config.REVISION_AUTOSAVE_INTERVAL_SECONDS * 1000 });
+  await app.register(sheetRoutes(createSheetService(deps.pool), contents), { prefix: '/api/v1' });
 
   return app;
 }

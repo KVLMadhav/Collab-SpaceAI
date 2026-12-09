@@ -19,5 +19,6 @@ export default tseslint.config(
     plugins: { 'react-hooks': reactHooks },
     rules: { 'react-hooks/rules-of-hooks': 'error', 'react-hooks/exhaustive-deps': 'warn' },
   },
-  { files: ['apps/api/src/db/migrate-cli.ts'], rules: { 'no-console': 'off' } },
+  // CLI scripts report progress on stdout.
+  { files: ['apps/api/src/db/migrate-cli.ts', 'apps/web/e2e/**'], rules: { 'no-console': 'off' } },
 );

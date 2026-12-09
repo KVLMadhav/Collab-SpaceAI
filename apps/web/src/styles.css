@@ -21,3 +21,50 @@ label { display: block; margin: 8px 0; }
 .status-error { background: #fdecec; color: #8a1f1f; }
 .status-loading { color: #555; }
 .workspace-list li { margin: 6px 0; }
+/* Day 2: focus view, editors, history */
+.workspace.focus .page { max-width: 1100px; margin: 0 auto; }
+.sidebar a.active { font-weight: bold; }
+.sheet-title a, a.sheet-title { color: inherit; }
+.back-link { display: inline-block; margin-bottom: 6px; }
+.sheet-view { display: flex; gap: 16px; align-items: flex-start; }
+.sheet-main { flex: 1; min-width: 0; }
+.history { width: 320px; border-left: 1px solid #ddd; padding-left: 12px; }
+.revision-list { padding-left: 18px; }
+.revision-preview .preview-box { border: 1px dashed #bbb; padding: 8px; margin: 8px 0; max-height: 50vh; overflow: auto; background: #fff; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
+label.inline { display: inline-flex; gap: 4px; align-items: center; margin: 0; }
+label.inline input, label.inline select { display: inline-block; width: auto; margin: 0; }
+.save-state { font-size: 0.85em; padding: 2px 8px; border-radius: 10px; background: #eef7ee; }
+.save-conflict, .save-error, .save-invalid { background: #fdecec; }
+.save-dirty, .save-saving { background: #fff6e0; }
+button.primary { background: #2456c8; color: #fff; border: 1px solid #2456c8; border-radius: 4px; }
+button.link-button { background: none; border: none; color: #2456c8; padding: 0; text-decoration: underline; }
+.dialog-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.35); display: flex; align-items: center; justify-content: center; }
+.dialog { background: #fff; padding: 16px 20px; border-radius: 6px; max-width: 440px; }
+.dialog-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+.block-list { list-style: none; padding: 0; }
+.block-row { border-left: 3px solid #e3e3ef; padding: 4px 8px; margin-bottom: 6px; }
+.block-tools { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 4px; }
+.block-tools select, .block-tools input { display: inline-block; width: auto; margin: 0; }
+textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 6px; }
+textarea.code, pre { font-family: ui-monospace, monospace; }
+.rich-text blockquote { border-left: 3px solid #ccc; margin-left: 0; padding-left: 10px; color: #555; }
+.missing-link { color: #a33; text-decoration: line-through; }
+.table-scroll { overflow-x: auto; }
+.data-table { border-collapse: collapse; }
+.data-table th, .data-table td { border: 1px solid #ddd; padding: 4px; vertical-align: top; }
+.data-table input, .data-table select { min-width: 90px; }
+.board { display: flex; gap: 12px; overflow-x: auto; align-items: flex-start; }
+.board-column { background: #f3f3f6; padding: 8px; border-radius: 6px; min-width: 240px; }
+.task { background: #fff; border: 1px solid #ddd; border-radius: 4px; padding: 6px; margin: 6px 0; }
+.task fieldset { border: none; padding: 0; margin: 4px 0; }
+.label { display: inline-block; border: 2px solid #999; border-radius: 10px; padding: 0 6px; font-size: 0.75em; margin-right: 4px; }
+.diagram { width: 100%; max-height: 420px; background: #fff; border: 1px solid #ddd; }
+.item-list { list-style: none; padding: 0; }
+.item-list li { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 4px 0; }
+.item-list input, .item-list select { display: inline-block; width: auto; margin: 0; }
+input.narrow { width: 80px !important; }
+.note-text { white-space: pre-wrap; }
+.links-panel { display: flex; gap: 32px; border-top: 1px solid #eee; margin-top: 16px; }
+.sheet-cards { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.sheet-cards li { background: #fff; border: 1px solid #ddd; border-radius: 6px; padding: 10px; }

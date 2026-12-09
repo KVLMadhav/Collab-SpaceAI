@@ -23,6 +23,8 @@ const envSchema = z
       .transform((v) => v === 'true'),
     LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(10),
     LOGIN_RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().min(1).default(60),
+    /** A save seals un-historied head content into an autosave revision after this long (default 10 min). */
+    REVISION_AUTOSAVE_INTERVAL_SECONDS: z.coerce.number().int().min(0).max(86_400).default(600),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production' && !env.COOKIE_SECURE) {

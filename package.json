@@ -15,7 +15,8 @@
     "db:migrate": "pnpm --filter @collab/api db:migrate",
     "dev:api": "pnpm --filter @collab/api dev",
     "dev:web": "pnpm --filter @collab/web dev",
-    "test:e2e": "node apps/web/e2e/smoke.mjs"
+    "test:e2e": "node apps/web/e2e/smoke.mjs",
+    "test:e2e:day2": "node apps/web/e2e/day2.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -17,13 +17,15 @@ export const ACTIONS = [
   'sheet.update',
   'sheet.archive',
   'sheet.comment',
+  'sheet.delete',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 
 const READ: Action[] = ['workspace.read', 'members.read', 'sheet.read'];
 const COMMENT: Action[] = [...READ, 'sheet.comment'];
 const EDIT: Action[] = [...COMMENT, 'sheet.create', 'sheet.update', 'sheet.archive'];
-const MANAGE: Action[] = [...EDIT, 'workspace.update', 'members.manage', 'audit.read'];
+// Permanently deleting a sheet (and its history) is limited to workspace managers.
+const MANAGE: Action[] = [...EDIT, 'workspace.update', 'members.manage', 'audit.read', 'sheet.delete'];
 
 export const ROLE_PERMISSIONS: Record<WorkspaceRole, ReadonlySet<Action>> = {
   OWNER: new Set(MANAGE),

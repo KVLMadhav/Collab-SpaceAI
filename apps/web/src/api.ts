@@ -1,4 +1,17 @@
-import type { ErrorBody, MemberDto, SheetDto, SheetType, UserDto, WorkspaceDto } from '@collab/shared';
+import type {
+  ErrorBody,
+  MemberDto,
+  RevisionComparisonDto,
+  RevisionDetailDto,
+  RevisionDto,
+  SaveSheetContentResponse,
+  SheetContentDto,
+  SheetDto,
+  SheetLinksDto,
+  SheetType,
+  UserDto,
+  WorkspaceDto,
+} from '@collab/shared';
 
 /** Error with the server's stable code so screens can show the right state. */
 export class ApiError extends Error {
@@ -76,4 +89,18 @@ export const client = {
     api<SheetDto>('POST', `/workspaces/${id}/sheets/${sheetId}/move`, { index }),
   archiveSheet: (id: string, sheetId: string) => api<SheetDto>('POST', `/workspaces/${id}/sheets/${sheetId}/archive`),
   restoreSheet: (id: string, sheetId: string) => api<SheetDto>('POST', `/workspaces/${id}/sheets/${sheetId}/restore`),
+  sheet: (id: string, sheetId: string) => api<SheetDto>('GET', `/workspaces/${id}/sheets/${sheetId}`),
+  duplicateSheet: (id: string, sheetId: string) => api<SheetDto>('POST', `/workspaces/${id}/sheets/${sheetId}/duplicate`, {}),
+  deleteSheet: (id: string, sheetId: string) => api<void>('DELETE', `/workspaces/${id}/sheets/${sheetId}`),
+  content: (id: string, sheetId: string) => api<SheetContentDto>('GET', `/workspaces/${id}/sheets/${sheetId}/content`),
+  saveContent: (id: string, sheetId: string, body: { baseVersion: number; content: unknown; checkpoint?: boolean; label?: string }) =>
+    api<SaveSheetContentResponse>('PUT', `/workspaces/${id}/sheets/${sheetId}/content`, body),
+  revisions: (id: string, sheetId: string) => api<Page<RevisionDto>>('GET', `/workspaces/${id}/sheets/${sheetId}/revisions?limit=50`),
+  revision: (id: string, sheetId: string, revisionId: string) =>
+    api<RevisionDetailDto>('GET', `/workspaces/${id}/sheets/${sheetId}/revisions/${revisionId}`),
+  compareRevision: (id: string, sheetId: string, revisionId: string) =>
+    api<RevisionComparisonDto>('GET', `/workspaces/${id}/sheets/${sheetId}/revisions/${revisionId}/compare?to=current`),
+  restoreRevision: (id: string, sheetId: string, revisionId: string, baseVersion: number) =>
+    api<SaveSheetContentResponse>('POST', `/workspaces/${id}/sheets/${sheetId}/revisions/${revisionId}/restore`, { baseVersion }),
+  links: (id: string, sheetId: string) => api<SheetLinksDto>('GET', `/workspaces/${id}/sheets/${sheetId}/links`),
 };

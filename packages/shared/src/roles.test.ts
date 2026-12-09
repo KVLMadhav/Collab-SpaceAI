@@ -11,6 +11,8 @@ describe('role permission table', () => {
     expect(can('COMMENTER', 'sheet.update')).toBe(false);
     expect(can('VIEWER', 'sheet.read')).toBe(true);
     expect(can('VIEWER', 'sheet.comment')).toBe(false);
+    expect(can('ADMIN', 'sheet.delete')).toBe(true);
+    expect(can('EDITOR', 'sheet.delete')).toBe(false);
   });
 });
 

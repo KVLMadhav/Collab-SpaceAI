@@ -24,15 +24,15 @@ afterAll(async () => {
 });
 
 describe('sheet catalog', () => {
-  it('creates every sheet type with a validated version-1 content snapshot', async () => {
+  it('creates every sheet type with a validated current-schema content snapshot (revision 1)', async () => {
     for (const type of SHEET_TYPES) {
       const res = await owner.req('POST', base(), { type, title: type });
       expect(res.statusCode).toBe(201);
       const sheet = res.json();
       expect(sheet).toMatchObject({ type, title: type, status: 'ACTIVE', archivedAt: null });
       const v = await pool.query('SELECT version, schema_version, content FROM sheet_versions WHERE id = $1', [sheet.currentVersionId]);
-      expect(v.rows[0]).toMatchObject({ version: 1, schema_version: 1 });
-      expect(v.rows[0].content.schemaVersion).toBe(1);
+      expect(v.rows[0]).toMatchObject({ version: 1, schema_version: 2 });
+      expect(v.rows[0].content.schemaVersion).toBe(2);
     }
     expect(await titles()).toEqual([...SHEET_TYPES]);
   });
