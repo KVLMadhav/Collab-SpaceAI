@@ -7,6 +7,7 @@ import { createTokenService } from '../src/modules/identity/tokens.ts';
 import { buildApp } from '../src/app.ts';
 import { TEST_DATABASE_URL, TEST_REDIS_URL } from './env.ts';
 import { randomUUID } from 'node:crypto';
+import type { AiProviders } from '../src/modules/ai/providers.ts';
 
 export interface TestCtx {
   app: FastifyInstance;
@@ -17,7 +18,7 @@ export interface TestCtx {
 
 export const TEST_JWT_SECRET = 'test-only-secret-0123456789abcdefghijklmnopqrstuv';
 
-export async function createTestApp(env: Record<string, string> = {}): Promise<TestCtx> {
+export async function createTestApp(env: Record<string, string> = {}, aiProviders?: AiProviders): Promise<TestCtx> {
   const config = loadConfig({
     NODE_ENV: 'test',
     DATABASE_URL: TEST_DATABASE_URL,
@@ -38,7 +39,7 @@ export async function createTestApp(env: Record<string, string> = {}): Promise<T
       cb();
     },
   });
-  const app = await buildApp({ config, pool, redis, tokens }, { stream } as never);
+  const app = await buildApp({ config, pool, redis, tokens, ...(aiProviders ? { aiProviders } : {}) }, { stream } as never);
   await app.ready();
   return {
     app,

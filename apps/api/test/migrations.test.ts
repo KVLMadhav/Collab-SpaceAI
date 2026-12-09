@@ -9,7 +9,7 @@ describe('migrations', () => {
     try {
       expect(await migrate(pool)).toEqual([]);
       const { rows } = await pool.query('SELECT name FROM schema_migrations ORDER BY name');
-      expect(rows.map((r) => r.name)).toEqual(['0001_foundation.sql', '0002_sheet_content_history.sql', '0003_collaboration.sql', '0004_discussion_notifications.sql']);
+      expect(rows.map((r) => r.name)).toEqual(['0001_foundation.sql', '0002_sheet_content_history.sql', '0003_collaboration.sql', '0004_discussion_notifications.sql', '0005_ai_index.sql']);
     } finally {
       await pool.end();
     }
@@ -34,6 +34,13 @@ describe('migrations', () => {
   it('the database rejects a cross-workspace sheet link and duplicate positions', async () => {
     const pool = new pg.Pool({ connectionString: TEST_DATABASE_URL });
     try {
+      // Own data, so the test does not depend on which test files ran before it (vitest reorders
+      // files, e.g. failed-first). Two workspaces with one sheet each.
+      const u = (await pool.query(`INSERT INTO users (email, display_name, password_hash) VALUES ('mig-' || gen_random_uuid() || '@example.test', 'm', 'x') RETURNING id`)).rows[0].id;
+      for (let i = 0; i < 2; i++) {
+        const w = (await pool.query('INSERT INTO workspaces (name, created_by) VALUES ($1, $2) RETURNING id', [`mig ${i}`, u])).rows[0].id;
+        await pool.query(`INSERT INTO sheets (workspace_id, type, title, position, created_by, last_edited_by) VALUES ($1, 'NOTE', 'n', 0, $2, $2)`, [w, u]);
+      }
       const { rows } = await pool.query(
         `SELECT s1.id AS a, s1.workspace_id AS wa, s2.id AS b FROM sheets s1 JOIN sheets s2 ON s1.workspace_id <> s2.workspace_id LIMIT 1`,
       );

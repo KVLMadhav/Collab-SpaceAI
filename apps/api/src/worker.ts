@@ -3,9 +3,11 @@ import { createPool } from './db/pool.ts';
 import { createRedis } from './lib/redis.ts';
 import { OutboxWorker } from './modules/notification/worker.ts';
 import pino from 'pino';
+import { AiIndexer } from './modules/ai/indexer.ts';
+import { buildAiProviders } from './modules/ai/providers.ts';
 
 /**
- * Standalone outbox worker (`pnpm worker`). Use it with OUTBOX_WORKER_ENABLED=false on the API, or
+ * Standalone background worker (`pnpm worker`): notification outbox + AI indexer. Use it with OUTBOX_WORKER_ENABLED=false on the API, or
  * next to API instances that also run one: claims use SKIP LOCKED + leases, and notification
  * idempotency keys make overlapping workers harmless.
  */
@@ -22,9 +24,12 @@ const worker = new OutboxWorker(pool, {
   log,
 });
 worker.start(config.OUTBOX_POLL_MS);
+// Day 5: the AI indexer runs here too (several indexers are safe: per-sheet advisory locks).
+const indexer = new AiIndexer(pool, buildAiProviders(config).embedder, log);
+indexer.start(config.AI_INDEXER_POLL_MS);
 log.info({ workerId: worker.id }, 'outbox worker started');
 const shutdown = async () => {
-  await worker.stop();
+  await Promise.all([worker.stop(), indexer.stop()]);
   await pool.end();
   redis.disconnect();
   process.exit(0);

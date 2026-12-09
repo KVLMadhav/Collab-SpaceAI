@@ -33,6 +33,10 @@ import { notificationRoutes } from './modules/notification/routes.ts';
 import { NotificationStreams } from './modules/notification/stream.ts';
 import { OutboxWorker } from './modules/notification/worker.ts';
 import { noKick } from './modules/notification/outbox.ts';
+import { AiIndexer } from './modules/ai/indexer.ts';
+import { createAiService } from './modules/ai/service.ts';
+import { aiRoutes } from './modules/ai/routes.ts';
+import { buildAiProviders } from './modules/ai/providers.ts';
 
 const REQUEST_ID = /^[A-Za-z0-9._-]{8,64}$/;
 
@@ -47,6 +51,9 @@ export const LOG_REDACT_PATHS = [
   '*.token',
   '*.passwordHash',
   '*.password_hash',
+  '*.apiKey',
+  '*.api_key',
+  'req.headers["x-api-key"]',
 ];
 
 export async function buildApp(deps: Deps, logger: FastifyServerOptions['logger'] = true) {
@@ -204,6 +211,24 @@ export async function buildApp(deps: Deps, logger: FastifyServerOptions['logger'
   await app.register(workspaceRoutes(createWorkspaceService(deps.pool, kicker)), { prefix: '/api/v1' });
   await app.register(discussionRoutes(discussion), { prefix: '/api/v1' });
   await app.register(notificationRoutes(notifications, streams), { prefix: '/api/v1' });
+  // Day 5: workspace-aware AI. Providers come from configuration (fake by default, no paid calls).
+  const providers = deps.aiProviders ?? buildAiProviders(c);
+  const indexer = new AiIndexer(deps.pool, providers.embedder, app.log);
+  app.decorate('aiIndexer', indexer);
+  if (c.AI_INDEXER_ENABLED) {
+    app.addHook('onReady', async () => indexer.start(c.AI_INDEXER_POLL_MS));
+    app.addHook('preClose', async () => indexer.stop());
+  }
+  const ai = createAiService(deps.pool, deps.redis, contents, providers.embedder, providers.chat, indexer, {
+    enabled: c.AI_ENABLED,
+    realCallsEnabled: c.AI_REAL_CALLS_ENABLED,
+    timeoutMs: c.AI_TIMEOUT_MS,
+    ratePerMinute: c.AI_RATE_LIMIT_PER_MINUTE,
+    dailyRealCallLimit: c.AI_DAILY_REAL_CALL_LIMIT,
+  }, app.log);
+  app.decorate('ai', ai);
+  await app.register(aiRoutes(ai), { prefix: '/api/v1' });
+
   await app.register(sheetRoutes(createSheetService(deps.pool), contents), { prefix: '/api/v1' });
   await app.register(collaborationRoutes(hub), { prefix: '/api/v1' });
 

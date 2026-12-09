@@ -4,6 +4,12 @@ import { z } from 'zod';
  * All configuration comes from environment variables and is validated at startup.
  * The process refuses to start with a missing or weak secret instead of failing later.
  */
+const bool = (d: 'true' | 'false') =>
+  z
+    .enum(['true', 'false'])
+    .default(d)
+    .transform((v) => v === 'true');
+
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -56,8 +62,34 @@ const envSchema = z
     NOTIFY_STREAM_HEARTBEAT_MS: z.coerce.number().int().min(100).default(25_000),
     NOTIFY_STREAM_RECHECK_MS: z.coerce.number().int().min(100).default(15_000),
     NOTIFY_STREAM_MAX_PER_USER: z.coerce.number().int().min(1).default(10),
+    // Workspace-aware AI (Day 5). Defaults never call a paid service.
+    AI_ENABLED: bool('true'),
+    /** fake = deterministic local provider (tests, development); anthropic = Claude via the official SDK. */
+    AI_CHAT_PROVIDER: z.enum(['fake', 'anthropic']).default('fake'),
+    AI_CHAT_MODEL: z.string().min(1).default('claude-opus-5-5'),
+    AI_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(256).max(16_000).default(4000),
+    ANTHROPIC_API_KEY: z.string().optional(),
+    /** Cost kill switch: without true, no external model is ever called, whatever the provider. */
+    AI_REAL_CALLS_ENABLED: bool('false'),
+    AI_DAILY_REAL_CALL_LIMIT: z.coerce.number().int().min(0).default(200),
+    AI_TIMEOUT_MS: z.coerce.number().int().min(100).max(120_000).default(20_000),
+    AI_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(20),
+    AI_EMBEDDING_PROVIDER: z.enum(['fake', 'http']).default('fake'),
+    AI_EMBEDDING_URL: z.string().url().optional(),
+    AI_EMBEDDING_MODEL: z.string().min(1).default('voyage-3.5-lite'),
+    AI_EMBEDDING_API_KEY: z.string().optional(),
+    AI_EMBEDDING_DIM: z.coerce.number().int().min(8).max(4096).default(256),
+    /** Run the background indexer in this process. */
+    AI_INDEXER_ENABLED: bool('true'),
+    AI_INDEXER_POLL_MS: z.coerce.number().int().min(50).default(2000),
   })
   .superRefine((env, ctx) => {
+    if (env.AI_CHAT_PROVIDER === 'anthropic' && !env.ANTHROPIC_API_KEY) {
+      ctx.addIssue({ code: 'custom', path: ['ANTHROPIC_API_KEY'], message: 'required when AI_CHAT_PROVIDER=anthropic' });
+    }
+    if (env.AI_EMBEDDING_PROVIDER === 'http' && (!env.AI_EMBEDDING_URL || !env.AI_EMBEDDING_API_KEY)) {
+      ctx.addIssue({ code: 'custom', path: ['AI_EMBEDDING_URL'], message: 'AI_EMBEDDING_URL and AI_EMBEDDING_API_KEY are required when AI_EMBEDDING_PROVIDER=http' });
+    }
     if (env.NODE_ENV === 'production' && !env.COOKIE_SECURE) {
       ctx.addIssue({ code: 'custom', path: ['COOKIE_SECURE'], message: 'must be true in production' });
     }
