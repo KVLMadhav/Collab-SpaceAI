@@ -11,6 +11,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
+import { dirname } from 'node:path';
 import { WEB, startApi, launch, newUser, call, axe, formatViolations, sleep } from './lib.mjs';
 
 const OUT = process.env.E2E_ARTIFACTS ?? '/tmp/day6-artifacts';
@@ -464,7 +465,10 @@ try {
   }
   console.error(`evidence written to ${OUT}`);
 } finally {
-  if (process.env.A11Y_REPORT) writeFileSync(process.env.A11Y_REPORT, JSON.stringify(a11yReport, null, 2));
+  if (process.env.A11Y_REPORT) {
+    mkdirSync(dirname(process.env.A11Y_REPORT), { recursive: true });
+    writeFileSync(process.env.A11Y_REPORT, JSON.stringify(a11yReport, null, 2));
+  }
   await browser.close();
   await stopApi();
 }
