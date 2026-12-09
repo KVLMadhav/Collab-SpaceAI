@@ -63,6 +63,8 @@ services:
 
   api:
     profiles: [app]
+    # Same image as migrate; listing the build here too means a fresh machine builds instead of pulling.
+    build: { context: ., target: api, secrets: [extra_ca] }
     image: collab-space-ai/api:local
     environment:
       <<: *api-env
@@ -77,6 +79,7 @@ services:
 
   worker:
     profiles: [app]
+    build: { context: ., target: api, secrets: [extra_ca] }
     image: collab-space-ai/api:local
     command: ['node', '--import', 'tsx', 'src/worker.ts']
     environment: *api-env
