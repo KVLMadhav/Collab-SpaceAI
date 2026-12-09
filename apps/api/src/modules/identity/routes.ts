@@ -90,6 +90,7 @@ export function identityRoutes(identity: IdentityService) {
       await identity.logout(auth.sessionId, auth.userId, requestMeta(req));
       // Sockets opened with this session close now, not at the next periodic recheck.
       app.collab.notifyAuthChange({ workspaceId: '*', sessionId: auth.sessionId });
+      app.notificationStreams.closeWhere((l) => l.sessionId === auth.sessionId);
       clearSessionCookies(reply);
       return reply.code(204).send();
     });

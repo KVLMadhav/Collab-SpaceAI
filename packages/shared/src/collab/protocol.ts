@@ -80,6 +80,8 @@ export type ControlMessage =
   | { t: 'snapshot_failed'; code: string; message: string }
   /** server -> client: a message was refused (READ_ONLY, RATE_LIMITED, ...). */
   | { t: 'error'; code: string; message: string }
+  /** server -> client (Day 4): comments of this sheet changed. A signal only: the client re-reads them over REST. */
+  | { t: 'comments'; threadId: string }
   | { t: 'ping'; at: number }
   | { t: 'pong'; at: number };
 

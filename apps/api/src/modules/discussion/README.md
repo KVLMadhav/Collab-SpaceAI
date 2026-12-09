@@ -1,2 +1,3 @@
 # discussion module (Day 4)
-Not implemented yet. Will hold anchored comments, mentions and threads. The `sheet.comment` permission already exists in the role table.
+Anchored comment threads, replies, mentions, resolve/reopen and task assignment history.
+See `service.ts` for the permission matrix and docs/day-4-report.md for the design.

@@ -18,7 +18,9 @@
     "test:e2e": "node apps/web/e2e/smoke.mjs",
     "test:e2e:day2": "node apps/web/e2e/day2.mjs",
     "test:e2e:day3": "node apps/web/e2e/day3.mjs",
-    "load:collab": "node apps/api/scripts/load-collab.mjs"
+    "load:collab": "node apps/api/scripts/load-collab.mjs",
+    "worker": "pnpm --filter @collab/api worker",
+    "test:e2e:day4": "node apps/web/e2e/day4.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

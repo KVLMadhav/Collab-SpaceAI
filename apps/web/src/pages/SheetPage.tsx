@@ -16,6 +16,7 @@ import { TYPE_LABEL, type SheetContext } from '../sheets/common.tsx';
 import { ContentView } from '../sheets/ContentView.tsx';
 import { HistoryPanel } from '../sheets/HistoryPanel.tsx';
 import { LinksPanel } from '../sheets/LinksPanel.tsx';
+import { CommentsPanel } from '../sheets/CommentsPanel.tsx';
 import { DiagramEditor } from '../sheets/editors/DiagramEditor.tsx';
 import { NoteEditor } from '../sheets/editors/NoteEditor.tsx';
 import { RichTextEditor } from '../sheets/editors/RichTextEditor.tsx';
@@ -70,6 +71,9 @@ export function SheetPage() {
   const [search, setSearch] = useSearchParams();
   const focus = search.get('focus') === '1';
   const showHistory = search.get('history') === '1';
+  const focusThread = search.get('thread');
+  const showComments = search.get('comments') === '1' || !!focusThread;
+  const [focusedItem, setFocusedItem] = useState<string | null>(null);
   const sheet = useLoad(() => client.sheet(workspaceId, sheetId), [workspaceId, sheetId]);
   // Sheet pickers and link rendering need every sheet, archived included.
   const all = useLoad(
@@ -181,6 +185,7 @@ export function SheetPage() {
   function onFocusItem(e: FocusEvent<HTMLDivElement>) {
     const item = (e.target as HTMLElement).closest('[data-item-id]');
     live.setFocus(item ? { itemId: item.getAttribute('data-item-id')! } : null);
+    if (item) setFocusedItem(item.getAttribute('data-item-id'));
   }
 
   function editor() {
@@ -204,7 +209,7 @@ export function SheetPage() {
   }
 
   return (
-    <div className={`sheet-view${showHistory ? ' with-history' : ''}`}>
+    <div className={`sheet-view${showHistory ? ' with-history' : ''}${showComments ? ' with-comments' : ''}`}>
       <div className="sheet-main">
         <header className="sheet-header">
           {back}
@@ -217,6 +222,19 @@ export function SheetPage() {
             </button>
             <button aria-pressed={showHistory} onClick={() => toggleParam('history', !showHistory)}>
               History
+            </button>
+            <button
+              aria-pressed={showComments}
+              onClick={() => {
+                const next = new URLSearchParams(search);
+                if (showComments) {
+                  next.delete('comments');
+                  next.delete('thread');
+                } else next.set('comments', '1');
+                setSearch(next, { replace: true });
+              }}
+            >
+              Comments
             </button>
             <span role="status" aria-live="polite" className={`save-state conn-${st?.status ?? 'loading'}${st?.unsaved ? ' unsaved' : ''}`}>
               {connectionText(st, canEdit)}
@@ -252,6 +270,21 @@ export function SheetPage() {
         </div>
         <LinksPanel ctx={ctx} refreshKey={`${historyKey}-${live.state?.snapshotVersion ?? 0}`} />
       </div>
+      {showComments && (
+        <CommentsPanel
+          workspaceId={workspaceId}
+          sheetId={sheetId}
+          type={s.type}
+          content={live.content}
+          members={ctx.members}
+          role={(st?.role as typeof workspace.role | null) ?? workspace.role}
+          meId={st?.me?.id ?? null}
+          archived={s.status === 'ARCHIVED' || st?.sheetStatus === 'ARCHIVED'}
+          provider={live.provider}
+          focusThreadId={focusThread}
+          focusedItemId={focusedItem}
+        />
+      )}
       {showHistory && (
         <HistoryPanel
           type={s.type}

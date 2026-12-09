@@ -3,12 +3,14 @@
 A secure collaborative workspace: multiple sheet types, real-time editing, comments, tasks,
 permissions, version history and workspace-aware AI. Built milestone by milestone; see
 [`docs/implementation-plan.md`](docs/implementation-plan.md) for status and
-[`docs/day-3-report.md`](docs/day-3-report.md) for the latest verified evidence ([Day 1](docs/day-1-report.md), [Day 2](docs/day-2-report.md)).
+[`docs/day-4-report.md`](docs/day-4-report.md) for the latest verified evidence ([Day 1](docs/day-1-report.md), [Day 2](docs/day-2-report.md), [Day 3](docs/day-3-report.md)).
 
-**Current state: Day 3.** Identity, workspaces, roles and the sheet catalog (Day 1); validated content for all five
+**Current state: Day 4.** Identity, workspaces, roles and the sheet catalog (Day 1); validated content for all five
 sheet types, editors, version history with restore, links, focus view (Day 2); real-time co-editing with Yjs over
-authenticated WebSocket rooms, live cursors and presence, reconnect with offline edits, restore epochs (Day 3).
-Comments, notifications and AI are not built yet.
+authenticated WebSocket rooms, live cursors and presence, reconnect with offline edits, restore epochs (Day 3);
+anchored comment threads with mentions, task assignment history, invitations and ownership transfer, in-app
+notifications through a transactional outbox, a retrying background worker and a live stream (Day 4).
+Workspace-aware AI is not built yet.
 
 ## Stack
 
@@ -46,6 +48,8 @@ pnpm dev:web                               # http://localhost:5173  (proxies /ap
 CHROME_PATH=/usr/bin/google-chrome pnpm test:e2e        # Day 1 flow
 CHROME_PATH=/usr/bin/google-chrome pnpm test:e2e:day2   # editors, history, restore, focus view
 CHROME_PATH=/usr/bin/google-chrome pnpm test:e2e:day3   # two users, two browsers, live editing (starts its own API; needs dev:web)
+CHROME_PATH=/usr/bin/google-chrome pnpm test:e2e:day4   # comments, mentions, notifications, invitations (starts its own API)
+pnpm worker                                              # optional standalone outbox worker (the API runs one by default)
 pnpm load:collab                                         # WebSocket load test against dev:api
 ```
 
@@ -63,7 +67,9 @@ apps/api/src/
   modules/audit          audit events (secrets stripped)
   modules/health         /health/live, /health/ready
   modules/collaboration  WebSocket rooms, Yjs sync, presence, persistence/compaction, epochs
-  modules/{discussion,notification,ai}   placeholders for Days 4-5
+  modules/discussion     comment threads, mentions, resolve, assignment history
+  modules/notification   outbox, background worker (retry/backoff/dead letter), inbox, SSE stream
+  modules/ai             placeholder for Day 5
 apps/web/src             login, workspace list, sheet sidebar, overview, focus view,
                          editors for all five types, history + restore
 packages/shared/src      roles + permission table, sheet content schemas, API contracts,

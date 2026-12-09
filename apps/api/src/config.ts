@@ -43,6 +43,19 @@ const envSchema = z
     COLLAB_HEARTBEAT_MS: z.coerce.number().int().min(100).default(15_000),
     /** Backstop: every connection's session and role are rechecked this often (events recheck at once). */
     COLLAB_AUTH_RECHECK_MS: z.coerce.number().int().min(100).default(30_000),
+    // Notifications (Day 4)
+    /** Run the outbox worker inside the API process. Set false when running `pnpm worker` separately. */
+    OUTBOX_WORKER_ENABLED: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((v) => v === 'true'),
+    OUTBOX_POLL_MS: z.coerce.number().int().min(50).default(1000),
+    OUTBOX_LEASE_MS: z.coerce.number().int().min(1000).default(30_000),
+    OUTBOX_BACKOFF_BASE_MS: z.coerce.number().int().min(1).default(1000),
+    OUTBOX_BACKOFF_MAX_MS: z.coerce.number().int().min(1).default(300_000),
+    NOTIFY_STREAM_HEARTBEAT_MS: z.coerce.number().int().min(100).default(25_000),
+    NOTIFY_STREAM_RECHECK_MS: z.coerce.number().int().min(100).default(15_000),
+    NOTIFY_STREAM_MAX_PER_USER: z.coerce.number().int().min(1).default(10),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production' && !env.COOKIE_SECURE) {

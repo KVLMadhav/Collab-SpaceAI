@@ -52,6 +52,7 @@ export interface HubOptions {
 const RELAY_UPDATE = 1;
 const RELAY_AWARENESS = 2;
 const RELAY_RESET = 3;
+const RELAY_COMMENTS = 4;
 
 type AuthEvent = { workspaceId: string; userId?: string; sessionId?: string; sheetId?: string };
 
@@ -422,6 +423,10 @@ export class CollabHub {
       void this.resetRoom(sheetId, null);
       return;
     }
+    if (kind === RELAY_COMMENTS) {
+      this.signalLocal(sheetId, Buffer.from(payload).toString('utf8'));
+      return;
+    }
     const room = this.rooms.get(sheetId);
     if (!room || room.disposed) return;
     if (kind === RELAY_UPDATE) Y.applyUpdate(room.doc, payload, 'redis');
@@ -520,6 +525,38 @@ export class CollabHub {
     }
     const res = await this.contents.writeFromCollaboration(actor, workspaceId, sheetId, content, { checkpoint: true, label });
     return res!;
+  }
+
+  // ---------------------------------------------------------------------------- comments (Day 4)
+  /**
+   * Tell everyone who has the sheet open (on every instance) that its comments changed. Only a
+   * signal with the thread id: each client re-reads comments over REST, where authorize() runs.
+   */
+  signalComments(sheetId: string, threadId: string) {
+    this.signalLocal(sheetId, threadId);
+    this.relay(sheetId, RELAY_COMMENTS, Buffer.from(threadId, 'utf8'));
+  }
+
+  /**
+   * The live document of a sheet loaded on THIS instance, materialized (or null). The head in
+   * sheet_contents lags live editing by up to COLLAB_SNAPSHOT_MAX_WAIT_MS, so comment anchors look
+   * here first. Callers have already authorized the sheet.
+   */
+  liveContent(workspaceId: string, sheetId: string): SheetContent | null {
+    const room = this.rooms.get(sheetId);
+    if (!room || room.disposed || room.workspaceId !== workspaceId) return null;
+    try {
+      return materialize(room.doc, room.type, { mode: 'storage' });
+    } catch {
+      return null;
+    }
+  }
+
+  private signalLocal(sheetId: string, threadId: string) {
+    if (!/^[0-9a-f-]{36}$/.test(threadId)) return;
+    const room = this.rooms.get(sheetId);
+    if (!room || room.disposed) return;
+    for (const c of room.conns) c.control({ t: 'comments', threadId });
   }
 
   // ---------------------------------------------------------------------------- permissions

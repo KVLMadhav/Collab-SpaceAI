@@ -2,6 +2,11 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import {
+  acceptInvitationBody,
+  createdInvitationDto,
+  createInvitationBody,
+  invitationDto,
+  transferOwnershipBody,
   addMemberBody,
   auditEventDto,
   createWorkspaceBody,
@@ -67,7 +72,7 @@ export function workspaceRoutes(workspaces: WorkspaceService) {
       async (req, reply) =>
         reply
           .code(201)
-          .send(await workspaces.addMember(actorOf(req), req.params.workspaceId, req.body.email, req.body.role)),
+          .send(await workspaces.addMember(actorOf(req), req.params.workspaceId, req.body.email, req.body.role).finally(() => app.outbox.kick())),
     );
 
     r.patch(
@@ -77,6 +82,7 @@ export function workspaceRoutes(workspaces: WorkspaceService) {
         const res = await workspaces.changeRole(actorOf(req), req.params.workspaceId, req.params.userId, req.body.role);
         // Live connections of that member are downgraded (or upgraded) before this response is sent.
         app.collab.notifyAuthChange({ workspaceId: req.params.workspaceId, userId: req.params.userId });
+        app.outbox.kick();
         return res;
       },
     );
@@ -88,6 +94,44 @@ export function workspaceRoutes(workspaces: WorkspaceService) {
         await workspaces.removeMember(actorOf(req), req.params.workspaceId, req.params.userId);
         app.collab.notifyAuthChange({ workspaceId: req.params.workspaceId, userId: req.params.userId });
         return reply.code(204).send();
+      },
+    );
+
+    // ---------------------------------------------------------------- Day 4: ownership and invitations
+    r.post(
+      '/workspaces/:workspaceId/transfer-ownership',
+      { schema: { tags, params: workspaceParams, body: transferOwnershipBody, response: { 200: z.object({ ownerId: z.string().uuid(), previousOwnerRole: z.literal('ADMIN') }) } } },
+      async (req) => {
+        const res = await workspaces.transferOwnership(actorOf(req), req.params.workspaceId, req.body.userId);
+        // Both people's live connections pick up their new role at once.
+        app.collab.notifyAuthChange({ workspaceId: req.params.workspaceId, userId: req.body.userId });
+        app.collab.notifyAuthChange({ workspaceId: req.params.workspaceId, userId: authOf(req).userId });
+        return res;
+      },
+    );
+
+    const invitationParams = workspaceParams.extend({ invitationId: z.string().uuid() });
+    r.post(
+      '/workspaces/:workspaceId/invitations',
+      { schema: { tags, params: workspaceParams, body: createInvitationBody, response: { 201: createdInvitationDto } } },
+      async (req, reply) => reply.code(201).send(await workspaces.createInvitation(actorOf(req), req.params.workspaceId, req.body.email, req.body.role)),
+    );
+    r.get(
+      '/workspaces/:workspaceId/invitations',
+      { schema: { tags, params: workspaceParams, response: { 200: z.object({ items: z.array(invitationDto) }) } } },
+      async (req) => ({ items: await workspaces.listInvitations(actorOf(req), req.params.workspaceId) }),
+    );
+    r.delete('/workspaces/:workspaceId/invitations/:invitationId', { schema: { tags, params: invitationParams } }, async (req, reply) => {
+      await workspaces.revokeInvitation(actorOf(req), req.params.workspaceId, req.params.invitationId);
+      return reply.code(204).send();
+    });
+    r.post(
+      '/invitations/accept',
+      { schema: { tags, body: acceptInvitationBody, response: { 200: z.object({ workspaceId: z.string().uuid(), role: workspaceRoleSchema }) } } },
+      async (req) => {
+        const res = await workspaces.acceptInvitation(actorOf(req), req.body.token);
+        app.collab.notifyAuthChange({ workspaceId: res.workspaceId, userId: authOf(req).userId });
+        return res;
       },
     );
 
