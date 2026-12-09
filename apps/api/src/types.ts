@@ -1,0 +1,33 @@
+import type pg from 'pg';
+import type { Redis } from 'ioredis';
+import type { Config } from './config.ts';
+import type { TokenService } from './modules/identity/tokens.ts';
+
+export interface Deps {
+  config: Config;
+  pool: pg.Pool;
+  redis: Redis;
+  tokens: TokenService;
+}
+
+export interface AuthContext {
+  userId: string;
+  sessionId: string;
+}
+
+declare module 'fastify' {
+  interface FastifyInstance {
+    deps: Deps;
+    /** preHandler that rejects the request with 401 unless it carries a valid, unrevoked session. */
+    requireAuth: (req: FastifyRequest) => Promise<void>;
+  }
+  interface FastifyRequest {
+    auth: AuthContext | null;
+  }
+}
+
+/** Use inside handlers that ran `requireAuth`. */
+export function authOf(req: { auth: AuthContext | null }): AuthContext {
+  if (!req.auth) throw new Error('requireAuth did not run for this route');
+  return req.auth;
+}

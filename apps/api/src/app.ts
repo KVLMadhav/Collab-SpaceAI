@@ -1,0 +1,133 @@
+import { randomUUID } from 'node:crypto';
+import Fastify, { LogController, type FastifyServerOptions } from 'fastify';
+import cookie from '@fastify/cookie';
+import helmet from '@fastify/helmet';
+import rateLimit from '@fastify/rate-limit';
+import swagger from '@fastify/swagger';
+import swaggerUi from '@fastify/swagger-ui';
+import {
+  hasZodFastifySchemaValidationErrors,
+  jsonSchemaTransform,
+  serializerCompiler,
+  validatorCompiler,
+} from 'fastify-type-provider-zod';
+import type { Deps } from './types.ts';
+import { AppError } from './lib/errors.ts';
+import { createIdentityService } from './modules/identity/service.ts';
+import { identityRoutes } from './modules/identity/routes.ts';
+import { authPlugin } from './modules/identity/auth-plugin.ts';
+import { createWorkspaceService } from './modules/workspace/service.ts';
+import { workspaceRoutes } from './modules/workspace/routes.ts';
+import { createSheetService } from './modules/sheets/service.ts';
+import { sheetRoutes } from './modules/sheets/routes.ts';
+import { healthRoutes } from './modules/health/routes.ts';
+
+const REQUEST_ID = /^[A-Za-z0-9._-]{8,64}$/;
+
+/** Paths whose values pino replaces with "[Redacted]" if they are ever logged. */
+export const LOG_REDACT_PATHS = [
+  'req.headers.authorization',
+  'req.headers.cookie',
+  'res.headers["set-cookie"]',
+  '*.password',
+  '*.accessToken',
+  '*.refreshToken',
+  '*.token',
+  '*.passwordHash',
+  '*.password_hash',
+];
+
+export async function buildApp(deps: Deps, logger: FastifyServerOptions['logger'] = true) {
+  const app = Fastify({
+    logger:
+      logger === false
+        ? false
+        : { level: deps.config.LOG_LEVEL, redact: LOG_REDACT_PATHS, ...(typeof logger === 'object' ? logger : {}) },
+    // Correlation ID: reuse a well-formed incoming X-Request-Id, otherwise mint one.
+    genReqId: (req) => {
+      const incoming = req.headers['x-request-id'];
+      return typeof incoming === 'string' && REQUEST_ID.test(incoming) ? incoming : randomUUID();
+    },
+    logController: new LogController({ requestIdLogLabel: 'requestId' }),
+    trustProxy: false,
+    bodyLimit: 1_000_000,
+  });
+
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
+  app.decorate('deps', deps);
+
+  app.addHook('onSend', async (req, reply) => {
+    reply.header('x-request-id', req.id);
+  });
+
+  // Structured JSON errors. Unknown errors never leak internals to the client.
+  app.setErrorHandler((err, req, reply) => {
+    const requestId = String(req.id);
+    if (hasZodFastifySchemaValidationErrors(err)) {
+      return reply.code(400).send({
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Request validation failed',
+          requestId,
+          details: err.validation.map((v) => ({
+            path: `${err.validationContext ?? ''}${v.instancePath}`,
+            message: v.message,
+          })),
+        },
+      });
+    }
+    if (err instanceof AppError) {
+      if (err.statusCode === 429) {
+        const retry = (err.details as { retryAfterSeconds?: number } | undefined)?.retryAfterSeconds;
+        if (retry) reply.header('retry-after', String(retry));
+      }
+      return reply.code(err.statusCode).send({
+        error: { code: err.code, message: err.message, requestId, ...(err.details ? { details: err.details } : {}) },
+      });
+    }
+    const status = (err as { statusCode?: number }).statusCode;
+    if (status && status >= 400 && status < 500) {
+      // Fastify's own client errors (bad JSON, 415, 413, rate limit plugin, etc.).
+      return reply.code(status).send({
+        error: { code: (err as { code?: string }).code ?? 'BAD_REQUEST', message: (err as Error).message, requestId },
+      });
+    }
+    req.log.error({ err }, 'unhandled error');
+    return reply.code(500).send({ error: { code: 'INTERNAL_ERROR', message: 'Something went wrong', requestId } });
+  });
+
+  app.setNotFoundHandler((req, reply) =>
+    reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Route not found', requestId: String(req.id) } }),
+  );
+
+  await app.register(helmet, { contentSecurityPolicy: false });
+  await app.register(cookie);
+  // General per-IP limit shared across instances through Redis. Login has its own stricter limit.
+  await app.register(rateLimit, {
+    global: true,
+    max: 600,
+    timeWindow: '1 minute',
+    redis: deps.redis,
+    nameSpace: 'rl:global:',
+    skipOnError: false,
+  });
+
+  await app.register(swagger, {
+    openapi: {
+      info: { title: 'Collab Space AI API', version: '0.1.0' },
+      components: { securitySchemes: { cookieAuth: { type: 'apiKey', in: 'cookie', name: 'csa_access' } } },
+    },
+    transform: jsonSchemaTransform,
+  });
+  await app.register(swaggerUi, { routePrefix: '/docs' });
+
+  const identity = createIdentityService(deps.pool, deps.tokens, deps.config.REFRESH_TOKEN_TTL_DAYS);
+  await app.register(authPlugin, { identity });
+  await app.register(healthRoutes);
+  await app.register(identityRoutes(identity), { prefix: '/api/v1' });
+  await app.register(workspaceRoutes(createWorkspaceService(deps.pool)), { prefix: '/api/v1' });
+  await app.register(sheetRoutes(createSheetService(deps.pool)), { prefix: '/api/v1' });
+
+  return app;
+}

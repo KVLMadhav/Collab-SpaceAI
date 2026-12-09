@@ -1,0 +1,23 @@
+:root { font-family: system-ui, sans-serif; color: #1d1d1f; background: #fafafa; }
+body { margin: 0; }
+button { cursor: pointer; padding: 4px 10px; }
+input, select { display: block; margin-top: 4px; padding: 6px; width: 100%; box-sizing: border-box; }
+label { display: block; margin: 8px 0; }
+.topbar { display: flex; justify-content: space-between; padding: 10px 16px; background: #fff; border-bottom: 1px solid #ddd; }
+.auth { max-width: 360px; margin: 60px auto; }
+.page { padding: 16px; flex: 1; }
+.workspace { display: flex; min-height: calc(100vh - 50px); }
+.sidebar { width: 360px; border-right: 1px solid #ddd; padding: 16px; background: #fff; }
+.meta { color: #666; font-size: 0.85em; margin-left: 6px; }
+.sheet-list { list-style: none; padding: 0; }
+.sheet-list li { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 0; border-bottom: 1px solid #eee; }
+.sheet-list li.archived .sheet-title { color: #888; text-decoration: line-through; }
+.sheet-type { font-size: 0.75em; background: #eef; padding: 2px 6px; border-radius: 4px; }
+.sheet-title { flex: 1; }
+.badge { font-size: 0.75em; background: #fee; padding: 2px 6px; border-radius: 4px; }
+.actions button { margin-left: 2px; }
+.tabs button[aria-pressed='true'] { font-weight: bold; }
+.status { padding: 8px 10px; margin: 8px 0; border-radius: 4px; background: #f2f2f2; }
+.status-error { background: #fdecec; color: #8a1f1f; }
+.status-loading { color: #555; }
+.workspace-list li { margin: 6px 0; }
