@@ -36,7 +36,7 @@ Labels: **PASS** = the named command ran and passed. **FAIL** = it ran and faile
 | 9 | Graceful shutdown | `docker compose stop api worker` | **PASS** | both exited code 0 in 0.29 s; API logged `"signal":"SIGTERM","msg":"shutting down"` |
 | 10 | Persistence and reset | `down` + `up`, then `down -v` + `up` | **PASS** | users 10 → 10 after restart (`migrate`: `database is up to date`); 0 after reset |
 | 11 | Demo seed, idempotent | `pnpm seed:demo` twice | **PASS** | second run: `"Demo team" already exists … nothing to do` |
-| 12 | GitHub Actions CI | PR 6 checks | see section 9 | |
+| 12 | GitHub Actions CI | PR 6 checks | **PASS** | all 4 jobs green, section 9 |
 | 13 | Screen reader (NVDA, VoiceOver, JAWS) | – | **NOT TESTED** | none available; accessibility-tree review instead (section 5) |
 | 14 | Real AI model, real embeddings | – | **NOT TESTED** | as on Day 5 |
 
@@ -190,10 +190,12 @@ mention and the notification panel, (5) history preview + restore dialog, (6) as
 
 ## 9. CI
 
-PR 6 runs the workflow above on GitHub-hosted runners. Results are on the PR's Checks tab; the status at the time of
-writing is recorded in the PR description. The first run failed in `containers` (image pull before build, then the
-`/dev/null` build secret) and `browser` (a focus-view race in the test: the URL changed before the sidebar left the
-page); both were fixed in follow-up commits.
+**PASS** on GitHub-hosted runners for commit `8b7c774` (PR 6): `Format, lint, type check`, `Unit and integration
+tests, build`, `Browser workflows (two users, accessibility)` (Day 6 workflow all 17 steps, then Day 5) and
+`Container images and stack start`. Earlier runs on this PR FAILED and were fixed: `containers` (compose pulled the
+API image before building it; then newer Compose refused `/dev/null` as a build secret) and `browser` (a focus-view
+race in the test: the URL changed before the sidebar left the page; then the accessibility report folder did not
+exist).
 
 ## 10. Local startup and demo steps (new person)
 
