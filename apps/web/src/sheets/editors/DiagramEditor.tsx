@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { DIAGRAM_EDGE_TYPES, DIAGRAM_NODE_TYPES, type DiagramContent } from '@collab/shared';
-import { newId, type EditorProps } from '../common.tsx';
+import { ConfirmDialog, newId, type EditorProps } from '../common.tsx';
 import { DiagramCanvas } from '../ContentView.tsx';
 
 type Node = DiagramContent['nodes'][number];
@@ -10,12 +10,20 @@ const num = (v: string, min: number, max: number, fallback: number) => {
   return Number.isFinite(n) && v !== '' ? Math.max(min, Math.min(max, n)) : fallback;
 };
 
-export function DiagramEditor({ content, onChange }: EditorProps<DiagramContent>) {
+const STEP = 20;
+
+export function DiagramEditor({ content, onChange, ctx }: EditorProps<DiagramContent>) {
+  const [deleting, setDeleting] = useState<Node | null>(null);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const setNode = (n: Node) => onChange({ ...content, nodes: content.nodes.map((x) => (x.id === n.id ? n : x)) });
   const setEdge = (e: Edge) => onChange({ ...content, edges: content.edges.map((x) => (x.id === e.id ? e : x)) });
   const label = (id: string) => content.nodes.find((n) => n.id === id)?.label || 'unnamed';
+
+  const removeNode = (n: Node) => onChange({ nodes: content.nodes.filter((x) => x.id !== n.id), edges: content.edges.filter((e) => e.from !== n.id && e.to !== n.id), schemaVersion: 2 });
+  const nudge = (n: Node, dx: number, dy: number) =>
+    setNode({ ...n, x: Math.max(-100_000, Math.min(100_000, n.x + dx)), y: Math.max(-100_000, Math.min(100_000, n.y + dy)) });
+  const links = (id: string) => content.edges.filter((e) => e.from === id || e.to === id);
 
   function addNode() {
     const i = content.nodes.length;
@@ -25,7 +33,7 @@ export function DiagramEditor({ content, onChange }: EditorProps<DiagramContent>
   return (
     <div className="editor diagram-editor">
       <DiagramCanvas content={content} />
-      <h3>Shapes</h3>
+      <h2>Shapes</h2>
       <ul className="item-list">
         {content.nodes.map((n, i) => (
           <li key={n.id} data-item-id={n.id}>
@@ -43,17 +51,32 @@ export function DiagramEditor({ content, onChange }: EditorProps<DiagramContent>
                 onChange={(e) => setNode({ ...n, [k]: k === 'x' || k === 'y' ? num(e.target.value, -100_000, 100_000, n[k]) : num(e.target.value, 10, 5_000, n[k]) })}
               />
             ))}
-            <button
-              aria-label={`Delete shape ${n.label || i + 1}`}
-              onClick={() => onChange({ nodes: content.nodes.filter((x) => x.id !== n.id), edges: content.edges.filter((e) => e.from !== n.id && e.to !== n.id), schemaVersion: 2 })}
-            >
+            <span className="nudge" role="group" aria-label={`Move shape ${n.label || i + 1}`}>
+              <button aria-label={`Move ${n.label || `shape ${i + 1}`} left`} onClick={() => nudge(n, -STEP, 0)}>←</button>
+              <button aria-label={`Move ${n.label || `shape ${i + 1}`} up`} onClick={() => nudge(n, 0, -STEP)}>↑</button>
+              <button aria-label={`Move ${n.label || `shape ${i + 1}`} down`} onClick={() => nudge(n, 0, STEP)}>↓</button>
+              <button aria-label={`Move ${n.label || `shape ${i + 1}`} right`} onClick={() => nudge(n, STEP, 0)}>→</button>
+            </span>
+            <span className="meta">
+              {links(n.id).length === 0
+                ? 'No connections'
+                : `Connected to ${links(n.id)
+                    .map((e) => label(e.from === n.id ? e.to : e.from))
+                    .join(', ')}`}
+            </span>
+            {ctx.onComment && (
+              <button aria-label={`Comment on shape ${n.label || i + 1}`} onClick={() => ctx.onComment!(n.id)}>
+                Comment
+              </button>
+            )}
+            <button aria-label={`Delete shape ${n.label || i + 1}`} onClick={() => (links(n.id).length ? setDeleting(n) : removeNode(n))}>
               ✕
             </button>
           </li>
         ))}
       </ul>
       <button onClick={addNode}>Add shape</button>
-      <h3>Connections</h3>
+      <h2>Connections</h2>
       <ul className="item-list">
         {content.edges.map((e, i) => (
           <li key={e.id} data-item-id={e.id}>
@@ -88,6 +111,19 @@ export function DiagramEditor({ content, onChange }: EditorProps<DiagramContent>
           Connect
         </button>
       </div>
+      {deleting && (
+        <ConfirmDialog
+          title={`Delete shape “${deleting.label || 'unnamed'}”?`}
+          confirmLabel="Delete shape and connections"
+          onCancel={() => setDeleting(null)}
+          onConfirm={() => {
+            removeNode(deleting);
+            setDeleting(null);
+          }}
+        >
+          <p>Its {links(deleting.id).length} connection(s) are deleted too. Restore an earlier version from History to undo.</p>
+        </ConfirmDialog>
+      )}
     </div>
   );
 }

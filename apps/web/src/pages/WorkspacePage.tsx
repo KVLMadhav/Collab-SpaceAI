@@ -5,7 +5,7 @@ import { can, SHEET_TYPES, sheetTitleSchema, type SheetDto, type SheetType, type
 import { client } from '../api.ts';
 import { ErrorState, Status } from '../components/Status.tsx';
 import { useLoad } from '../useLoad.ts';
-import { ConfirmDialog, TYPE_LABEL } from '../sheets/common.tsx';
+import { ConfirmDialog, PromptDialog, TYPE_LABEL } from '../sheets/common.tsx';
 
 export interface WorkspaceOutlet {
   workspace: WorkspaceDto;
@@ -31,9 +31,13 @@ export function WorkspacePage() {
   const [title, setTitle] = useState('');
   const [validation, setValidation] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<SheetDto | null>(null);
+  const [renaming, setRenaming] = useState<SheetDto | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [filter, setFilter] = useState('');
+  const [query, setQuery] = useState('');
 
   if (ws.loading) return <Status kind="loading">Loading workspace…</Status>;
-  if (ws.error !== null) return <ErrorState error={ws.error} />;
+  if (ws.error !== null) return <ErrorState error={ws.error} onRetry={() => void ws.reload()} />;
   if (!ws.data) return null;
   const role = ws.data.role;
   // Showing or hiding controls is only for convenience. The backend checks every request.
@@ -59,32 +63,50 @@ export function WorkspacePage() {
     const parsed = sheetTitleSchema.safeParse(title);
     if (!parsed.success) return setValidation('Sheet title must be 1 to 200 characters.');
     setValidation(null);
-    await act(async () => {
-      const s = await client.createSheet(workspaceId, type, parsed.data);
-      navigate(`/w/${workspaceId}/s/${s.id}`);
-    });
-    setTitle('');
+    // Prevent a double submit from creating two sheets.
+    if (busy) return;
+    setBusy(true);
+    try {
+      await act(async () => {
+        const s = await client.createSheet(workspaceId, type, parsed.data);
+        setTitle('');
+        navigate(`/w/${workspaceId}/s/${s.id}`);
+      });
+    } finally {
+      setBusy(false);
+    }
   }
 
-  async function rename(s: SheetDto) {
-    const next = window.prompt('New title', s.title);
-    if (next === null) return;
-    const parsed = sheetTitleSchema.safeParse(next);
-    if (!parsed.success) return setValidation('Sheet title must be 1 to 200 characters.');
-    await act(() => client.renameSheet(workspaceId, s.id, parsed.data));
-  }
-
-  const items = sheets.data?.items ?? [];
+  const all = sheets.data?.items ?? [];
+  const needle = filter.trim().toLowerCase();
+  const items = needle ? all.filter((s) => s.title.toLowerCase().includes(needle)) : all;
+  // Reordering only makes sense on the full, unfiltered list.
+  const canReorder = !needle;
   const outlet: WorkspaceOutlet = { workspace: ws.data, sheets: active.data?.items ?? [], reloadSheets };
 
   return (
     <div className={`workspace${focus ? ' focus' : ''}`}>
       {!focus && (
-        <aside className="sidebar" aria-label="Sheets">
+        <nav className="sidebar" aria-label="Workspace and sheets">
           <header>
             <h2>
               <Link to={`/w/${workspaceId}`}>{ws.data.name}</Link>
             </h2>
+            <form
+              role="search"
+              aria-label="Search this workspace"
+              className="search-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (query.trim()) navigate(`/w/${workspaceId}/search?q=${encodeURIComponent(query.trim())}`);
+              }}
+            >
+              <label className="inline">
+                <span className="sr-only">Search this workspace</span>
+                <input type="search" placeholder="Search sheets and comments" maxLength={200} value={query} onChange={(e) => setQuery(e.target.value)} />
+              </label>
+              <button type="submit">Search</button>
+            </form>
             <p className="meta">
               Your role: {role} · <Link to={`/w/${workspaceId}/members`}>{ws.data.memberCount} {ws.data.memberCount === 1 ? 'member' : 'members'}</Link> ·{' '}
               <NavLink to={`/w/${workspaceId}/assistant`}>Assistant</NavLink>
@@ -98,10 +120,14 @@ export function WorkspacePage() {
               Archived
             </button>
           </div>
+          <label className="filter">
+            Filter sheets
+            <input value={filter} onChange={(e) => setFilter(e.target.value)} />
+          </label>
           {sheets.loading && <Status kind="loading">Loading sheets…</Status>}
-          {sheets.error !== null && <ErrorState error={sheets.error} />}
+          {sheets.error !== null && <ErrorState error={sheets.error} onRetry={() => void sheets.reload()} />}
           {!sheets.loading && sheets.error === null && items.length === 0 && (
-            <Status kind="empty">{showArchived ? 'No archived sheets.' : 'No sheets yet.'}</Status>
+            <Status kind="empty">{needle ? 'No sheet title matches the filter.' : showArchived ? 'No archived sheets.' : 'No sheets yet.'}</Status>
           )}
           <ol className="sheet-list">
             {items.map((s, i) => (
@@ -115,25 +141,31 @@ export function WorkspacePage() {
                   <span className="actions">
                     {s.status === 'ACTIVE' ? (
                       <>
-                        <button aria-label={`Move ${s.title} up`} disabled={i === 0} onClick={() => act(() => client.moveSheet(workspaceId, s.id, i - 1))}>
+                        <button aria-label={`Move ${s.title} up`} disabled={!canReorder || i === 0} onClick={() => act(() => client.moveSheet(workspaceId, s.id, i - 1))}>
                           ↑
                         </button>
                         <button
                           aria-label={`Move ${s.title} down`}
-                          disabled={i === items.length - 1}
+                          disabled={!canReorder || i === items.length - 1}
                           onClick={() => act(() => client.moveSheet(workspaceId, s.id, i + 1))}
                         >
                           ↓
                         </button>
-                        <button onClick={() => rename(s)}>Rename</button>
+                        <button aria-label={`Rename ${s.title}`} onClick={() => setRenaming(s)}>
+                          Rename
+                        </button>
                         <button aria-label={`Duplicate ${s.title}`} onClick={() => act(() => client.duplicateSheet(workspaceId, s.id))}>
                           Duplicate
                         </button>
-                        <button onClick={() => act(() => client.archiveSheet(workspaceId, s.id))}>Archive</button>
+                        <button aria-label={`Archive ${s.title}`} onClick={() => act(() => client.archiveSheet(workspaceId, s.id))}>
+                          Archive
+                        </button>
                       </>
                     ) : (
                       <>
-                        <button onClick={() => act(() => client.restoreSheet(workspaceId, s.id))}>Restore</button>
+                        <button aria-label={`Restore ${s.title}`} onClick={() => act(() => client.restoreSheet(workspaceId, s.id))}>
+                          Restore
+                        </button>
                         {canDelete && (
                           <button aria-label={`Delete ${s.title} permanently`} onClick={() => setDeleting(s)}>
                             Delete
@@ -162,19 +194,36 @@ export function WorkspacePage() {
               </label>
               <label>
                 Title
-                <input value={title} onChange={(e) => setTitle(e.target.value)} />
+                <input value={title} maxLength={200} aria-invalid={!!validation} onChange={(e) => setTitle(e.target.value)} />
               </label>
-              <button type="submit">Add sheet</button>
+              <button type="submit" disabled={busy}>
+                {busy ? 'Adding…' : 'Add sheet'}
+              </button>
               {validation && <Status kind="error">{validation}</Status>}
             </form>
           )}
           {!canEdit && <p className="meta">You have read-only access to this workspace.</p>}
           <OnlineNow workspaceId={ws.data.id} sheets={active.data?.items ?? []} />
-        </aside>
+        </nav>
       )}
       <section className="page">
         <Outlet context={outlet} />
       </section>
+      {renaming && (
+        <PromptDialog
+          title={`Rename “${renaming.title}”`}
+          label="New title"
+          initial={renaming.title}
+          submitLabel="Rename"
+          validate={(v) => (sheetTitleSchema.safeParse(v).success ? null : 'Sheet title must be 1 to 200 characters.')}
+          onCancel={() => setRenaming(null)}
+          onSubmit={async (v) => {
+            const s = renaming;
+            await act(() => client.renameSheet(workspaceId, s.id, sheetTitleSchema.parse(v)));
+            setRenaming(null);
+          }}
+        />
+      )}
       {deleting && (
         <ConfirmDialog
           title={`Delete “${deleting.title}” permanently?`}
@@ -198,7 +247,7 @@ export function WorkspaceOverview() {
   const { workspace, sheets } = useWorkspace();
   return (
     <div>
-      <h2>{workspace.name}: overview</h2>
+      <h1>{workspace.name}: overview</h1>
       {sheets.length === 0 ? (
         <Status kind="info">This workspace has no sheets. Add one from the sidebar.</Status>
       ) : (

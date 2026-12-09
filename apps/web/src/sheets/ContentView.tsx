@@ -118,7 +118,7 @@ export function TaskBoardView({ content, ctx }: { content: TaskBoardContent; ctx
     <div className="board">
       {content.columns.map((col) => (
         <section key={col.id} className="board-column" aria-label={col.name}>
-          <h3>{col.name}</h3>
+          <h2>{col.name}</h2>
           {content.tasks
             .filter((t) => t.columnId === col.id)
             .map((t) => (

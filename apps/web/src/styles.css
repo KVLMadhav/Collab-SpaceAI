@@ -116,3 +116,42 @@ input.narrow { width: 80px !important; }
 .badge-warn { background: #fff3cd; color: #5c4400; }
 .ai-proposals li { margin-bottom: 10px; }
 .dialog label { display: block; margin: 6px 0; }
+
+/* Day 6: shell, states and accessibility */
+.skip-link { position: absolute; left: 8px; top: -60px; z-index: 100; background: #fff; padding: 8px 12px; border: 2px solid #1a4fba; border-radius: 4px; }
+.skip-link:focus { top: 8px; }
+:focus-visible { outline: 3px solid #1a4fba; outline-offset: 2px; }
+main:focus, h1:focus { outline: none; }
+.topbar { align-items: center; gap: 12px; flex-wrap: wrap; }
+.topbar-left { display: inline-flex; gap: 12px; align-items: center; }
+.switcher select { min-width: 180px; }
+.brand { font-weight: 600; color: #444; margin: 0; }
+h1 { font-size: 1.5em; margin: 0.4em 0; }
+.status-warn, .offline-banner { background: #fff3cd; color: #5c4400; }
+.offline-banner { margin: 0; border-radius: 0; }
+.status-info { background: #eef3fb; }
+.field-error { color: #8a1f1f; margin: 4px 0; }
+.search-form { display: flex; gap: 6px; align-items: center; margin: 8px 0; }
+.search-form label { flex: 1; }
+.search-form input { margin: 0; }
+.filter { margin: 4px 0 8px; }
+.search-results { padding-left: 20px; }
+.search-results li { margin: 10px 0; }
+.excerpt { margin: 4px 0; color: #333; white-space: pre-wrap; }
+.nudge { display: inline-flex; gap: 2px; }
+.dialog { max-height: 90vh; overflow: auto; }
+.dialog h2 { font-size: 1.15em; margin-top: 0; }
+.tabs[role='tablist'] button[aria-selected='true'] { font-weight: bold; border-bottom: 3px solid #1a4fba; }
+/* Focus view keeps navigation and save status on screen while scrolling a long sheet. */
+.workspace.focus .sheet-header { position: sticky; top: 0; z-index: 5; background: #fafafa; border-bottom: 1px solid #ddd; padding-bottom: 4px; }
+/* Narrow windows and 200%+ zoom: stack the sidebar above the page and side panels below. */
+@media (max-width: 900px) {
+  .workspace { flex-direction: column; }
+  .sidebar { width: auto; border-right: none; border-bottom: 1px solid #ddd; }
+  .sheet-view { flex-direction: column; }
+  .history, .comments { width: auto; border-left: none; padding-left: 0; border-top: 1px solid #ddd; }
+  .bell-panel { width: min(380px, 90vw); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}

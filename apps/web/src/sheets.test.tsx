@@ -277,15 +277,15 @@ describe('focus view and navigation', () => {
   it('focus view hides the sidebar and survives a reload through the URL', async () => {
     fakeServer();
     renderAt(sheetUrl(5));
-    expect(await screen.findByRole('complementary', { name: 'Sheets' })).toBeInTheDocument();
+    expect(await screen.findByRole('navigation', { name: 'Workspace and sheets' })).toBeInTheDocument();
     await userEvent.click(await screen.findByRole('button', { name: 'Focus view' }));
-    expect(screen.queryByRole('complementary', { name: 'Sheets' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Workspace and sheets' })).not.toBeInTheDocument();
     expect(screen.getByTestId('location')).toHaveTextContent(`${sheetUrl(5)}?focus=1`);
     cleanup();
     fakeServer();
     renderAt(sheetUrl(5, '?focus=1'));
     expect(await screen.findByRole('button', { name: 'Exit focus view' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.queryByRole('complementary', { name: 'Sheets' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Workspace and sheets' })).not.toBeInTheDocument();
   });
 
   it('Escape and the visible link return to the workspace overview', async () => {

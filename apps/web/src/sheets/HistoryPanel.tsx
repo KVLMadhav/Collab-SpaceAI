@@ -81,10 +81,10 @@ export function HistoryPanel(props: {
 
   return (
     <aside className="history" aria-label="Version history">
-      <h3>Version history</h3>
+      <h2>Version history</h2>
       <p className="meta">Edits save automatically. A version is kept when you choose “Save version”, when someone else edits, every 10 minutes of editing, and on every restore.</p>
       {list.loading && <Status kind="loading">Loading history…</Status>}
-      {list.error !== null && <ErrorState error={list.error} />}
+      {list.error !== null && <ErrorState error={list.error} onRetry={() => void list.reload()} />}
       <ol className="revision-list">
         {(list.data?.items ?? []).map((r) => (
           <li key={r.id}>
@@ -101,9 +101,9 @@ export function HistoryPanel(props: {
       {error !== null && <ErrorState error={error} />}
       {selected && (
         <section aria-label={`Preview of revision ${selected.rev.number}`} className="revision-preview">
-          <h4>
+          <h3>
             Revision {selected.rev.number} preview ({REASON[selected.rev.reason]})
-          </h4>
+          </h3>
           <p className="meta">{describe(selected.cmp)}</p>
           <div className="preview-box">
             <ContentView type={props.type} content={selected.rev.content} ctx={ctx} />

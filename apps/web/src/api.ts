@@ -34,6 +34,8 @@ export class ApiError extends Error {
     public code: string,
     message: string,
     public details?: unknown,
+    /** Seconds from the Retry-After header (rate limits). */
+    public retryAfter?: number,
   ) {
     super(message);
   }
@@ -74,7 +76,14 @@ export async function api<T>(method: string, path: string, body?: unknown, retry
   const data: unknown = await res.json().catch(() => null);
   if (!res.ok) {
     const err = (data as ErrorBody | null)?.error;
-    throw new ApiError(res.status, err?.code ?? 'HTTP_ERROR', err?.message ?? `Request failed (${res.status})`, err?.details);
+    const retryAfter = Number(res.headers.get('retry-after'));
+    throw new ApiError(
+      res.status,
+      err?.code ?? 'HTTP_ERROR',
+      err?.message ?? `Request failed (${res.status})`,
+      err?.details,
+      Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined,
+    );
   }
   return data as T;
 }

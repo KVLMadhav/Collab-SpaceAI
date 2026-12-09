@@ -13,6 +13,7 @@ import {
 import { client } from '../api.ts';
 import { ErrorState, Status } from '../components/Status.tsx';
 import { useWorkspace } from './WorkspacePage.tsx';
+import { Dialog } from '../sheets/common.tsx';
 
 type Tab = 'ask' | 'summary' | 'decisions' | 'tasks';
 const TABS: Array<[Tab, string]> = [
@@ -32,16 +33,29 @@ export function AssistantPage() {
   const [tab, setTab] = useState<Tab>('ask');
   return (
     <section className="assistant" aria-labelledby="assistant-title">
-      <h2 id="assistant-title">Assistant</h2>
+      <h1 id="assistant-title">Assistant</h1>
       <p className="meta">Answers come only from sheets and comments you can open. Check the sources before acting on them.</p>
-      <div className="tabs" role="tablist" aria-label="Assistant tools">
+      <div
+        className="tabs"
+        role="tablist"
+        aria-label="Assistant tools"
+        onKeyDown={(e) => {
+          // Arrow keys move between tabs (WAI-ARIA tabs pattern); Home/End jump to the ends.
+          const i = TABS.findIndex(([id]) => id === tab);
+          const next = e.key === 'ArrowRight' ? (i + 1) % TABS.length : e.key === 'ArrowLeft' ? (i - 1 + TABS.length) % TABS.length : e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length - 1 : -1;
+          if (next < 0) return;
+          e.preventDefault();
+          setTab(TABS[next]![0]);
+          document.getElementById(`ai-tab-${TABS[next]![0]}`)?.focus();
+        }}
+      >
         {TABS.map(([id, label]) => (
-          <button key={id} role="tab" aria-selected={tab === id} aria-pressed={tab === id} onClick={() => setTab(id)}>
+          <button key={id} id={`ai-tab-${id}`} role="tab" aria-selected={tab === id} aria-controls="ai-tabpanel" tabIndex={tab === id ? 0 : -1} onClick={() => setTab(id)}>
             {label}
           </button>
         ))}
       </div>
-      <div role="tabpanel">
+      <div role="tabpanel" id="ai-tabpanel" aria-labelledby={`ai-tab-${tab}`} tabIndex={0}>
         {tab === 'ask' && <AskPanel workspaceId={workspaceId} />}
         {tab === 'summary' && <SummaryPanel workspaceId={workspaceId} />}
         {tab === 'decisions' && <DecisionsPanel workspaceId={workspaceId} />}
@@ -107,7 +121,7 @@ function SourceList({ sources }: { sources: AiSourceDto[] }) {
   if (!sources.length) return null;
   return (
     <section aria-label="Sources">
-      <h3>Sources</h3>
+      <h2>Sources</h2>
       <ol className="ai-sources">
         {sources.map((s) => (
           <li key={s.ref} id={`src-${s.ref}`}>
@@ -178,7 +192,7 @@ function SummaryPanel({ workspaceId }: { workspaceId: string }) {
               .join(', ')}
             ), generated {new Date(s.scope.generatedAt).toLocaleString()}.
           </p>
-          <h3>Topics</h3>
+          <h2>Topics</h2>
           {s.topics.length ? (
             <ul>
               {s.topics.map((t, i) => (
@@ -190,7 +204,7 @@ function SummaryPanel({ workspaceId }: { workspaceId: string }) {
           ) : (
             <Status kind="empty">No topics with valid sources.</Status>
           )}
-          <h3>Open tasks</h3>
+          <h2>Open tasks</h2>
           {s.openTasks.length ? (
             <ul>
               {s.openTasks.map((t, i) => (
@@ -204,7 +218,7 @@ function SummaryPanel({ workspaceId }: { workspaceId: string }) {
           ) : (
             <Status kind="empty">No open tasks.</Status>
           )}
-          <h3>Recent changes</h3>
+          <h2>Recent changes</h2>
           <ul>
             {s.changes.map((c, i) => (
               <li key={i}>
@@ -376,17 +390,8 @@ function ConfirmTask(props: {
   }
 
   return (
-    <div className="dialog-backdrop">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="confirm-task-title"
-        className="dialog"
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') onClose(null);
-        }}
-      >
-        <h3 id="confirm-task-title">Create a task from this suggestion?</h3>
+    <Dialog titleId="confirm-task-title" onClose={() => onClose(null)}>
+        <h2 id="confirm-task-title">Create a task from this suggestion?</h2>
         <p className="meta">Nothing is created until you confirm. You can edit the title first.</p>
         {!boards.length ? (
           <Status kind="empty">There is no task board in this workspace yet.</Status>
@@ -430,7 +435,6 @@ function ConfirmTask(props: {
             {busy ? 'Creating…' : 'Create task'}
           </button>
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }

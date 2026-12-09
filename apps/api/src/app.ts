@@ -68,7 +68,8 @@ export async function buildApp(deps: Deps, logger: FastifyServerOptions['logger'
       return typeof incoming === 'string' && REQUEST_ID.test(incoming) ? incoming : randomUUID();
     },
     logController: new LogController({ requestIdLogLabel: 'requestId' }),
-    trustProxy: false,
+    // Only the configured proxies are believed about the client address (see TRUST_PROXY).
+    trustProxy: deps.config.TRUST_PROXY,
     bodyLimit: 1_000_000,
   });
 

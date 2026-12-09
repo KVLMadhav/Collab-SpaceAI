@@ -22,6 +22,22 @@ const envSchema = z
     ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(30),
     WEB_ORIGIN: z.string().url().default('http://localhost:5173'),
+    /**
+     * Which reverse proxies to believe about the client address (X-Forwarded-For). "false" (default):
+     * none, the socket address is the client. Otherwise a comma-separated list of proxy addresses or
+     * CIDRs, or the names loopback / linklocal / uniquelocal (the containers use uniquelocal: nginx on
+     * the private compose network). Only a request whose immediate peer is in the list may set the client
+     * address. Rate limits and audit IPs depend on it: without it, every user behind the proxy shares
+     * one address and one rate limit. Hop counts are refused: Fastify ignores them (fail closed).
+     */
+    TRUST_PROXY: z
+      .string()
+      .default('false')
+      .transform((v): false | string[] => {
+        const t = v.trim();
+        if (t === 'false' || t === '') return false;
+        return t.split(',').map((x) => x.trim()).filter(Boolean);
+      }),
     /** Only false for plain-HTTP local development. Always true in production. */
     COOKIE_SECURE: z
       .enum(['true', 'false'])
@@ -89,6 +105,9 @@ const envSchema = z
     }
     if (env.AI_EMBEDDING_PROVIDER === 'http' && (!env.AI_EMBEDDING_URL || !env.AI_EMBEDDING_API_KEY)) {
       ctx.addIssue({ code: 'custom', path: ['AI_EMBEDDING_URL'], message: 'AI_EMBEDDING_URL and AI_EMBEDDING_API_KEY are required when AI_EMBEDDING_PROVIDER=http' });
+    }
+    if (Array.isArray(env.TRUST_PROXY) && env.TRUST_PROXY.some((x) => x === 'true' || /^\d+$/.test(x))) {
+      ctx.addIssue({ code: 'custom', path: ['TRUST_PROXY'], message: 'list proxy addresses or CIDRs (e.g. uniquelocal), not "true" or a hop count' });
     }
     if (env.NODE_ENV === 'production' && !env.COOKIE_SECURE) {
       ctx.addIssue({ code: 'custom', path: ['COOKIE_SECURE'], message: 'must be true in production' });

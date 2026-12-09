@@ -7,7 +7,8 @@ import { useLoad } from '../useLoad.ts';
 
 export function WorkspacesPage() {
   const navigate = useNavigate();
-  const { data, error, loading } = useLoad(() => client.workspaces(), []);
+  const { data, error, loading, reload } = useLoad(() => client.workspaces(), []);
+  const [busy, setBusy] = useState(false);
   const [name, setName] = useState('');
   const [formError, setFormError] = useState<unknown>(null);
   const [validation, setValidation] = useState<string | null>(null);
@@ -17,19 +18,25 @@ export function WorkspacesPage() {
     const parsed = createWorkspaceBody.safeParse({ name });
     if (!parsed.success) return setValidation('Workspace name must be 1 to 120 characters.');
     setValidation(null);
+    // One request at a time: a double click must not create two workspaces.
+    if (busy) return;
+    setBusy(true);
+    setFormError(null);
     try {
       const ws = await client.createWorkspace(parsed.data.name);
       navigate(`/w/${ws.id}`);
     } catch (err) {
       setFormError(err);
+    } finally {
+      setBusy(false);
     }
   }
 
   return (
     <section className="page">
-      <h2>Your workspaces</h2>
+      <h1>Your workspaces</h1>
       {loading && <Status kind="loading">Loading workspaces…</Status>}
-      {error !== null && <ErrorState error={error} />}
+      {error !== null && <ErrorState error={error} onRetry={() => void reload()} />}
       {data && data.items.length === 0 && <Status kind="empty">You are not in any workspace yet. Create one below.</Status>}
       {data && data.items.length > 0 && (
         <ul className="workspace-list">
@@ -46,9 +53,11 @@ export function WorkspacesPage() {
       <form onSubmit={create} className="inline-form" noValidate>
         <label>
           New workspace name
-          <input value={name} onChange={(e) => setName(e.target.value)} />
+          <input value={name} maxLength={120} aria-invalid={!!validation} onChange={(e) => setName(e.target.value)} />
         </label>
-        <button type="submit">Create workspace</button>
+        <button type="submit" disabled={busy}>
+          {busy ? 'Creating…' : 'Create workspace'}
+        </button>
       </form>
       {validation && <Status kind="error">{validation}</Status>}
       {formError !== null && <ErrorState error={formError} />}

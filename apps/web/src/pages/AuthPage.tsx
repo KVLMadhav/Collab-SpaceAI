@@ -44,8 +44,8 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
 
   return (
     <main className="auth">
-      <h1>Collab Space AI</h1>
-      <h2>{mode === 'login' ? 'Sign in' : 'Create an account'}</h2>
+      <p className="brand">Collab Space AI</p>
+      <h1>{mode === 'login' ? 'Sign in' : 'Create an account'}</h1>
       <form onSubmit={onSubmit} noValidate>
         {mode === 'signup' && (
           <label>

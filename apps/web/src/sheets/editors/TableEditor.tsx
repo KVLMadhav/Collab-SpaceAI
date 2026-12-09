@@ -1,5 +1,28 @@
 import { COLUMN_TYPES, cellFits, sortedRows, type CellValue, type ColumnType, type TableColumn, type TableContent, type TableRow } from '@collab/shared';
-import { newId, type EditorProps } from '../common.tsx';
+import { useState, type KeyboardEvent } from 'react';
+import { ConfirmDialog, newId, type EditorProps } from '../common.tsx';
+
+/**
+ * Alt+Arrow moves focus to the neighbouring cell (plain arrows keep moving the caret inside a cell),
+ * Alt+Home / Alt+End jump to the first / last cell of the row. Works on header and body cells.
+ */
+export function moveCellFocus(e: KeyboardEvent<HTMLTableElement>) {
+  if (!e.altKey || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+  const cell = (e.target as HTMLElement).closest('td, th');
+  const row = cell?.parentElement as HTMLTableRowElement | null;
+  const table = e.currentTarget;
+  if (!cell || !row) return;
+  const rows = [...table.querySelectorAll('tr')];
+  const r = rows.indexOf(row);
+  const c = [...row.children].indexOf(cell);
+  const [nr, nc] =
+    e.key === 'ArrowUp' ? [r - 1, c] : e.key === 'ArrowDown' ? [r + 1, c] : e.key === 'ArrowLeft' ? [r, c - 1] : e.key === 'ArrowRight' ? [r, c + 1] : e.key === 'Home' ? [r, 0] : [r, row.children.length - 1];
+  const target = rows[nr]?.children[nc];
+  const control = target?.querySelector<HTMLElement>('input, select, button, textarea');
+  if (!control) return;
+  e.preventDefault();
+  control.focus();
+}
 
 /** Changing a column's type clears cells that no longer fit, so the table always stays valid. */
 function retype(content: TableContent, col: TableColumn, type: ColumnType): TableContent {
@@ -68,6 +91,7 @@ function CellInput({ col, value, onChange, label }: { col: TableColumn; value: C
 }
 
 export function TableEditor({ content, onChange }: EditorProps<TableContent>) {
+  const [confirmColumn, setConfirmColumn] = useState<TableColumn | null>(null);
   const setCell = (row: TableRow, colId: string, v: CellValue) =>
     onChange({ ...content, rows: content.rows.map((r) => (r.id === row.id ? { ...r, cells: { ...r.cells, [colId]: v } } : r)) });
   const removeColumn = (col: TableColumn) =>
@@ -85,13 +109,20 @@ export function TableEditor({ content, onChange }: EditorProps<TableContent>) {
 
   return (
     <div className="editor table-editor">
-      <p className="meta">Typed columns with sorting. There are no formulas: every cell holds a plain value.</p>
+      <p className="meta" id="table-help">
+        Typed columns with sorting. There are no formulas: every cell holds a plain value. Alt+Arrow keys move between cells.
+      </p>
       <div className="table-scroll">
-        <table className="data-table">
+        <table className="data-table" aria-label="Table data" aria-describedby="table-help" onKeyDown={moveCellFocus}>
           <thead>
             <tr>
               {content.columns.map((col, i) => (
-                <th key={col.id} scope="col" data-item-id={col.id}>
+                <th
+                  key={col.id}
+                  scope="col"
+                  data-item-id={col.id}
+                  aria-sort={content.sort?.columnId === col.id ? (content.sort.direction === 'asc' ? 'ascending' : 'descending') : undefined}
+                >
                   <input aria-label={`Column ${i + 1} name`} value={col.name} onChange={(e) => onChange({ ...content, columns: content.columns.map((c) => (c.id === col.id ? { ...c, name: e.target.value } : c)) })} />
                   <select aria-label={`Column ${i + 1} type`} value={col.type} onChange={(e) => onChange(retype(content, col, e.target.value as ColumnType))}>
                     {COLUMN_TYPES.map((t) => (
@@ -108,10 +139,17 @@ export function TableEditor({ content, onChange }: EditorProps<TableContent>) {
                       onBlur={(e) => onChange(setOptions(content, col, e.target.value))}
                     />
                   )}
-                  <button aria-label={`Delete column ${col.name}`} onClick={() => removeColumn(col)}>✕</button>
+                  <button
+                    aria-label={`Delete column ${col.name}`}
+                    onClick={() => (content.rows.some((r) => r.cells[col.id] !== undefined && r.cells[col.id] !== null) ? setConfirmColumn(col) : removeColumn(col))}
+                  >
+                    ✕
+                  </button>
                 </th>
               ))}
-              <th />
+              <th scope="col">
+                <span className="sr-only">Row actions</span>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -155,6 +193,19 @@ export function TableEditor({ content, onChange }: EditorProps<TableContent>) {
           </button>
         )}
       </div>
+      {confirmColumn && (
+        <ConfirmDialog
+          title={`Delete column “${confirmColumn.name}”?`}
+          confirmLabel="Delete column"
+          onCancel={() => setConfirmColumn(null)}
+          onConfirm={() => {
+            removeColumn(confirmColumn);
+            setConfirmColumn(null);
+          }}
+        >
+          <p>Its values in every row are removed. You can get them back by restoring an earlier version from History.</p>
+        </ConfirmDialog>
+      )}
     </div>
   );
 }

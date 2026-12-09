@@ -144,7 +144,7 @@ export function SheetPage() {
     return (
       <div>
         {back}
-        <ErrorState error={sheet.error} />
+        <ErrorState error={sheet.error} onRetry={() => void sheet.reload()} />
       </div>
     );
   }
@@ -153,7 +153,21 @@ export function SheetPage() {
   const roleCanEdit = can(workspace.role, 'sheet.update') && s.status === 'ACTIVE';
   // The server has the last word: a role change or archive applies live, without a reload.
   const canEdit = roleCanEdit && !!st && st.canEdit && st.status !== 'failed';
-  const ctx: SheetContext = { workspaceId, sheetId, sheets: all.data ?? [], members: members.data?.items ?? [] };
+  const ctx: SheetContext = {
+    workspaceId,
+    sheetId,
+    sheets: all.data ?? [],
+    members: members.data?.items ?? [],
+    onComment: (itemId) => {
+      setFocusedItem(itemId);
+      const next = new URLSearchParams(search);
+      next.set('comments', '1');
+      next.delete('thread');
+      setSearch(next, { replace: true });
+      // Move focus to the new-comment box once the panel is there.
+      setTimeout(() => document.querySelector<HTMLTextAreaElement>('.new-thread textarea')?.focus(), 100);
+    },
+  };
   const binding: CollabBinding = {
     sources: live.sources,
     setText: live.setText,
@@ -228,9 +242,9 @@ export function SheetPage() {
       <div className="sheet-main">
         <header className="sheet-header">
           {back}
-          <h2>
+          <h1>
             {s.title} <span className="sheet-type">{TYPE_LABEL[s.type]}</span>
-          </h2>
+          </h1>
           <div className="toolbar">
             <button aria-pressed={focus} onClick={() => toggleParam('focus', !focus)}>
               {focus ? 'Exit focus view' : 'Focus view'}

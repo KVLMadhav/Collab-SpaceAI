@@ -55,9 +55,9 @@ export function MembersPage() {
 
   return (
     <div className="members-page">
-      <h2>{workspace.name}: members</h2>
+      <h1>{workspace.name}: members</h1>
       {members.loading && <Status kind="loading">Loading members…</Status>}
-      {members.error !== null && <ErrorState error={members.error} />}
+      {members.error !== null && <ErrorState error={members.error} onRetry={() => void members.reload()} />}
       {error !== null && (error instanceof Error && !('status' in error) ? <Status kind="error">{error.message}</Status> : <ErrorState error={error} />)}
       <table className="data-table members-table">
         <thead>
@@ -115,7 +115,7 @@ export function MembersPage() {
 
       {manage && (
         <section aria-label="Invite people">
-          <h3>Invite</h3>
+          <h2>Invite</h2>
           <form className="inline-form" onSubmit={invite} noValidate>
             <label>
               Email
@@ -139,7 +139,7 @@ export function MembersPage() {
               <input readOnly value={link} aria-label="Invitation link" onFocus={(e) => e.target.select()} />
             </div>
           )}
-          <h3>Invitations</h3>
+          <h2>Invitations</h2>
           {invitations.data?.length === 0 && <p className="meta">No invitations.</p>}
           <ul className="invitation-list">
             {invitations.data?.map((i: InvitationDto) => (
@@ -198,7 +198,7 @@ export function InvitePage() {
   if (!token) return <Status kind="error">This invitation link is incomplete.</Status>;
   return (
     <div className="auth">
-      <h2>Join a workspace</h2>
+      <h1>Join a workspace</h1>
       <p>You were invited to a workspace. Accepting adds you with the role chosen by the person who invited you.</p>
       <button
         className="primary"
@@ -240,10 +240,10 @@ export function NotificationSettingsPage() {
   const [error, setError] = useState<unknown>(null);
   useEffect(() => setItems(prefs.data?.items ?? null), [prefs.data]);
   if (prefs.loading) return <Status kind="loading">Loading…</Status>;
-  if (prefs.error !== null) return <ErrorState error={prefs.error} />;
+  if (prefs.error !== null) return <ErrorState error={prefs.error} onRetry={() => void prefs.reload()} />;
   return (
     <div className="page">
-      <h2>Notification settings</h2>
+      <h1>Notification settings</h1>
       <p className="meta">In-app notifications only. Email delivery is not built yet; nothing is ever emailed.</p>
       <form
         onSubmit={async (e) => {

@@ -84,7 +84,7 @@ export function CommentsPanel(p: Props) {
 
   return (
     <aside className="comments" aria-label="Comments">
-      <h3>Comments</h3>
+      <h2>Comments</h2>
       <div className="tabs" role="group" aria-label="Thread status">
         <button aria-pressed={tab === 'open'} onClick={() => setTab('open')}>
           Open ({openCount})
@@ -400,9 +400,7 @@ function MentionInput({ label, members, value, onChange, rows = 3 }: { label: st
           maxLength={5000}
           value={value.text}
           placeholder="Type @ to mention someone"
-          role="combobox"
-          aria-expanded={options.length > 0}
-          aria-controls={listId}
+          aria-controls={options.length ? listId : undefined}
           aria-autocomplete="list"
           aria-activedescendant={options.length ? `${listId}-${active}` : undefined}
           onKeyDown={onKey}

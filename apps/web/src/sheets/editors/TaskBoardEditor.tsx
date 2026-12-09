@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { TASK_STATUS_CATEGORIES, type Task, type TaskBoardContent, type TaskStatusCategory } from '@collab/shared';
-import { newId, type EditorProps } from '../common.tsx';
+import { ConfirmDialog, newId, type EditorProps } from '../common.tsx';
 import { memberName } from '../ContentView.tsx';
 
 const CATEGORY_LABEL: Record<TaskStatusCategory, string> = { todo: 'To do', in_progress: 'In progress', done: 'Done' };
@@ -8,6 +8,7 @@ const CATEGORY_LABEL: Record<TaskStatusCategory, string> = { todo: 'To do', in_p
 export function TaskBoardEditor({ content, onChange, ctx }: EditorProps<TaskBoardContent>) {
   const [labelName, setLabelName] = useState('');
   const [labelColor, setLabelColor] = useState('#3366cc');
+  const [deleting, setDeleting] = useState<Task | null>(null);
   const setTask = (t: Task) => onChange({ ...content, tasks: content.tasks.map((x) => (x.id === t.id ? t : x)) });
 
   /** Move a task up/down among tasks of its own column, by swapping array positions. */
@@ -23,12 +24,15 @@ export function TaskBoardEditor({ content, onChange, ctx }: EditorProps<TaskBoar
     onChange({ ...content, tasks });
   }
 
-  /** Move to the neighbouring column; the task goes to the end of that column. */
+  /** Move to another column (keyboard alternative to dragging); the task goes to the end of it. */
+  function moveTo(task: Task, columnId: string) {
+    if (columnId === task.columnId || !content.columns.some((c) => c.id === columnId)) return;
+    onChange({ ...content, tasks: [...content.tasks.filter((t) => t.id !== task.id), { ...task, columnId }] });
+  }
   function shift(task: Task, dir: -1 | 1) {
     const ci = content.columns.findIndex((c) => c.id === task.columnId);
     const target = content.columns[ci + dir];
-    if (!target) return;
-    onChange({ ...content, tasks: [...content.tasks.filter((t) => t.id !== task.id), { ...task, columnId: target.id }] });
+    if (target) moveTo(task, target.id);
   }
 
   return (
@@ -59,8 +63,18 @@ export function TaskBoardEditor({ content, onChange, ctx }: EditorProps<TaskBoar
                 ✕
               </button>
               {tasks.map((t, ti) => (
-                <article key={t.id} className="task" data-item-id={t.id}>
+                <article key={t.id} className="task" data-item-id={t.id} aria-label={`Task ${t.title || 'untitled'}`}>
                   <input aria-label={`Task title ${t.title}`} value={t.title} onChange={(e) => setTask({ ...t, title: e.target.value })} />
+                  <label>
+                    Status
+                    <select aria-label={`Status of ${t.title}`} value={t.columnId} onChange={(e) => moveTo(t, e.target.value)}>
+                      {content.columns.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name} ({CATEGORY_LABEL[c.category]})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                   <label>
                     Due
                     <input type="date" value={t.dueDate ?? ''} onChange={(e) => setTask({ ...t, dueDate: e.target.value || null })} />
@@ -108,7 +122,12 @@ export function TaskBoardEditor({ content, onChange, ctx }: EditorProps<TaskBoar
                     <button aria-label={`Move ${t.title} down`} disabled={ti === tasks.length - 1} onClick={() => reorder(t, 1)}>↓</button>
                     <button aria-label={`Move ${t.title} to previous column`} disabled={ci === 0} onClick={() => shift(t, -1)}>←</button>
                     <button aria-label={`Move ${t.title} to next column`} disabled={ci === content.columns.length - 1} onClick={() => shift(t, 1)}>→</button>
-                    <button aria-label={`Delete task ${t.title}`} onClick={() => onChange({ ...content, tasks: content.tasks.filter((x) => x.id !== t.id) })}>✕</button>
+                    {ctx.onComment && (
+                      <button aria-label={`Comment on ${t.title}`} onClick={() => ctx.onComment!(t.id)}>
+                        Comment
+                      </button>
+                    )}
+                    <button aria-label={`Delete task ${t.title}`} onClick={() => setDeleting(t)}>✕</button>
                   </div>
                 </article>
               ))}
@@ -152,6 +171,19 @@ export function TaskBoardEditor({ content, onChange, ctx }: EditorProps<TaskBoar
           Add label
         </button>
       </div>
+      {deleting && (
+        <ConfirmDialog
+          title={`Delete task “${deleting.title}”?`}
+          confirmLabel="Delete task"
+          onCancel={() => setDeleting(null)}
+          onConfirm={() => {
+            onChange({ ...content, tasks: content.tasks.filter((x) => x.id !== deleting.id) });
+            setDeleting(null);
+          }}
+        >
+          <p>Comments on it stay, but are marked as detached. You can bring the task back by restoring an earlier version from History.</p>
+        </ConfirmDialog>
+      )}
     </div>
   );
 }

@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState, type TextareaHTMLAttributes } from 'react';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type MutableRefObject, type TextareaHTMLAttributes } from 'react';
+import type { TextEdit } from '../sheets/format.ts';
 import { diffSplice, mapIndex, type TextPath } from '@collab/shared';
 import { fieldName, type Peer } from './useCollabSheet.ts';
 
@@ -59,8 +60,18 @@ export function CollabTextarea({
   value,
   binding,
   onFocus,
+  transform,
+  editRef,
   ...rest
-}: { path: TextPath; value: string; binding: CollabBinding } & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange'>) {
+}: {
+  path: TextPath;
+  value: string;
+  binding: CollabBinding;
+  /** Keyboard transform (e.g. Ctrl+B): return the new text and selection, or null to let the key through. */
+  transform?: (e: KeyboardEvent<HTMLTextAreaElement>, text: string, start: number, end: number) => TextEdit | null;
+  /** Set while this box has focus: applies an edit computed from its text and selection (toolbar buttons). */
+  editRef?: MutableRefObject<((fn: (text: string, start: number, end: number) => TextEdit) => void) | null>;
+} & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange'>) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const shown = useRef(value);
   // The local selection, anchored to characters of the shared text (Yjs relative positions), so a
@@ -100,6 +111,15 @@ export function CollabTextarea({
     binding.setCursor(path, start, end);
   };
 
+  /** Apply a whole-text edit through the shared text, then keep the new selection anchored. */
+  const apply = (edit: TextEdit) => {
+    if (binding.readOnly) return;
+    binding.setText(path, shown.current, edit.text);
+    const [start, end] = remember(edit.text, edit.start, edit.end);
+    binding.setCursor(path, start, end);
+    force((n) => n + 1);
+  };
+
   const carets = binding.peers.filter((p) => p.cursor?.field === field);
   const el = ref.current;
 
@@ -117,11 +137,24 @@ export function CollabTextarea({
           const [start, end] = remember(next, e.target.selectionStart, e.target.selectionEnd);
           binding.setCursor(path, start, end);
         }}
+        onKeyDown={(e) => {
+          rest.onKeyDown?.(e);
+          if (e.defaultPrevented || !transform) return;
+          const edit = transform(e, e.currentTarget.value, e.currentTarget.selectionStart, e.currentTarget.selectionEnd);
+          if (!edit) return;
+          e.preventDefault();
+          apply(edit);
+        }}
         onSelect={report}
         onKeyUp={report}
         onClick={report}
         onScroll={() => force((n) => n + 1)}
         onFocus={(e) => {
+          if (editRef)
+            editRef.current = (fn) => {
+              const box = ref.current;
+              if (box) apply(fn(box.value, box.selectionStart, box.selectionEnd));
+            };
           report();
           onFocus?.(e);
         }}
