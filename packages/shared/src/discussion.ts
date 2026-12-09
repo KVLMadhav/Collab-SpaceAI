@@ -1,12 +1,5 @@
 import { z } from 'zod';
-import type {
-  DiagramContent,
-  RichTextContent,
-  SheetContent,
-  SheetType,
-  TableContent,
-  TaskBoardContent,
-} from './sheet-content.ts';
+import type { DiagramContent, RichTextContent, SheetContent, SheetType, TableContent, TaskBoardContent } from './sheet-content.ts';
 
 /**
  * Day 4: comments, mentions, assignments, notifications and membership changes.
@@ -83,7 +76,8 @@ export function describeAnchor(type: SheetType, content: SheetContent, a: Anchor
     const row = t.rows[ri];
     if (!row || !col) return null;
     const v = row.cells[col.id];
-    const shown = v === undefined || v === null ? '' : col.type === 'select' ? (col.options?.find((o) => o.id === v)?.label ?? String(v)) : String(v);
+    const shown =
+      v === undefined || v === null ? '' : col.type === 'select' ? (col.options?.find((o) => o.id === v)?.label ?? String(v)) : String(v);
     return { label: `Row ${ri + 1} · ${col.name}`, quote: clip(shown) };
   }
   if (type === 'TASK_BOARD' && a.kind === 'task') {
@@ -259,7 +253,10 @@ export type NotificationDto = z.infer<typeof notificationDto>;
 export const listNotificationsQuery = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(30),
   /** Return notifications with id < before (bounded pagination, newest first). */
-  before: z.string().regex(/^\d{1,19}$/).optional(),
+  before: z
+    .string()
+    .regex(/^\d{1,19}$/)
+    .optional(),
   unread: z.enum(['true', 'false']).optional(),
 });
 export const notificationPageDto = z.object({
@@ -267,8 +264,22 @@ export const notificationPageDto = z.object({
   nextBefore: z.string().nullable(),
   unreadCount: z.number().int(),
 });
-export const markReadBody = z.object({ ids: z.array(z.string().regex(/^\d{1,19}$/)).min(1).max(100) }).strict();
-export const markAllReadBody = z.object({ upTo: z.string().regex(/^\d{1,19}$/).optional() }).strict();
+export const markReadBody = z
+  .object({
+    ids: z
+      .array(z.string().regex(/^\d{1,19}$/))
+      .min(1)
+      .max(100),
+  })
+  .strict();
+export const markAllReadBody = z
+  .object({
+    upTo: z
+      .string()
+      .regex(/^\d{1,19}$/)
+      .optional(),
+  })
+  .strict();
 
 export const notificationPreferenceDto = z.object({
   type: z.enum(NOTIFICATION_TYPES),
@@ -278,7 +289,12 @@ export const notificationPreferenceDto = z.object({
 });
 export type NotificationPreferenceDto = z.infer<typeof notificationPreferenceDto>;
 export const updatePreferencesBody = z
-  .object({ items: z.array(z.object({ type: z.enum(NOTIFICATION_TYPES), inApp: z.boolean(), email: z.boolean().default(false) }).strict()).min(1).max(10) })
+  .object({
+    items: z
+      .array(z.object({ type: z.enum(NOTIFICATION_TYPES), inApp: z.boolean(), email: z.boolean().default(false) }).strict())
+      .min(1)
+      .max(10),
+  })
   .strict();
 
 /** Live stream (Server-Sent Events) event names. */

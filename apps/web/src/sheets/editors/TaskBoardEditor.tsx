@@ -42,11 +42,22 @@ export function TaskBoardEditor({ content, onChange, ctx }: EditorProps<TaskBoar
           const tasks = content.tasks.filter((t) => t.columnId === col.id);
           return (
             <section key={col.id} className="board-column" aria-label={`Column ${col.name}`} data-item-id={col.id}>
-              <input aria-label={`Column ${ci + 1} name`} value={col.name} onChange={(e) => onChange({ ...content, columns: content.columns.map((c) => (c.id === col.id ? { ...c, name: e.target.value } : c)) })} />
+              <input
+                aria-label={`Column ${ci + 1} name`}
+                value={col.name}
+                onChange={(e) =>
+                  onChange({ ...content, columns: content.columns.map((c) => (c.id === col.id ? { ...c, name: e.target.value } : c)) })
+                }
+              />
               <select
                 aria-label={`Column ${ci + 1} status`}
                 value={col.category}
-                onChange={(e) => onChange({ ...content, columns: content.columns.map((c) => (c.id === col.id ? { ...c, category: e.target.value as TaskStatusCategory } : c)) })}
+                onChange={(e) =>
+                  onChange({
+                    ...content,
+                    columns: content.columns.map((c) => (c.id === col.id ? { ...c, category: e.target.value as TaskStatusCategory } : c)),
+                  })
+                }
               >
                 {TASK_STATUS_CATEGORIES.map((s) => (
                   <option key={s} value={s}>
@@ -87,7 +98,12 @@ export function TaskBoardEditor({ content, onChange, ctx }: EditorProps<TaskBoar
                           type="checkbox"
                           checked={t.assigneeIds.includes(m.userId)}
                           onChange={(e) =>
-                            setTask({ ...t, assigneeIds: e.target.checked ? [...t.assigneeIds, m.userId].slice(0, 10) : t.assigneeIds.filter((a) => a !== m.userId) })
+                            setTask({
+                              ...t,
+                              assigneeIds: e.target.checked
+                                ? [...t.assigneeIds, m.userId].slice(0, 10)
+                                : t.assigneeIds.filter((a) => a !== m.userId),
+                            })
                           }
                         />
                         {m.displayName}
@@ -109,25 +125,48 @@ export function TaskBoardEditor({ content, onChange, ctx }: EditorProps<TaskBoar
                           <input
                             type="checkbox"
                             checked={t.labelIds.includes(l.id)}
-                            onChange={(e) => setTask({ ...t, labelIds: e.target.checked ? [...t.labelIds, l.id] : t.labelIds.filter((x) => x !== l.id) })}
+                            onChange={(e) =>
+                              setTask({ ...t, labelIds: e.target.checked ? [...t.labelIds, l.id] : t.labelIds.filter((x) => x !== l.id) })
+                            }
                           />
-                          <span className="label" style={{ borderColor: l.color }}>{l.name}</span>
+                          <span className="label" style={{ borderColor: l.color }}>
+                            {l.name}
+                          </span>
                         </label>
                       ))}
                     </fieldset>
                   )}
-                  <textarea aria-label={`Task description ${t.title}`} placeholder="Description" value={t.description} onChange={(e) => setTask({ ...t, description: e.target.value })} />
+                  <textarea
+                    aria-label={`Task description ${t.title}`}
+                    placeholder="Description"
+                    value={t.description}
+                    onChange={(e) => setTask({ ...t, description: e.target.value })}
+                  />
                   <div className="block-tools">
-                    <button aria-label={`Move ${t.title} up`} disabled={ti === 0} onClick={() => reorder(t, -1)}>↑</button>
-                    <button aria-label={`Move ${t.title} down`} disabled={ti === tasks.length - 1} onClick={() => reorder(t, 1)}>↓</button>
-                    <button aria-label={`Move ${t.title} to previous column`} disabled={ci === 0} onClick={() => shift(t, -1)}>←</button>
-                    <button aria-label={`Move ${t.title} to next column`} disabled={ci === content.columns.length - 1} onClick={() => shift(t, 1)}>→</button>
+                    <button aria-label={`Move ${t.title} up`} disabled={ti === 0} onClick={() => reorder(t, -1)}>
+                      ↑
+                    </button>
+                    <button aria-label={`Move ${t.title} down`} disabled={ti === tasks.length - 1} onClick={() => reorder(t, 1)}>
+                      ↓
+                    </button>
+                    <button aria-label={`Move ${t.title} to previous column`} disabled={ci === 0} onClick={() => shift(t, -1)}>
+                      ←
+                    </button>
+                    <button
+                      aria-label={`Move ${t.title} to next column`}
+                      disabled={ci === content.columns.length - 1}
+                      onClick={() => shift(t, 1)}
+                    >
+                      →
+                    </button>
                     {ctx.onComment && (
                       <button aria-label={`Comment on ${t.title}`} onClick={() => ctx.onComment!(t.id)}>
                         Comment
                       </button>
                     )}
-                    <button aria-label={`Delete task ${t.title}`} onClick={() => setDeleting(t)}>✕</button>
+                    <button aria-label={`Delete task ${t.title}`} onClick={() => setDeleting(t)}>
+                      ✕
+                    </button>
                   </div>
                 </article>
               ))}
@@ -135,7 +174,10 @@ export function TaskBoardEditor({ content, onChange, ctx }: EditorProps<TaskBoar
                 onClick={() =>
                   onChange({
                     ...content,
-                    tasks: [...content.tasks, { id: newId(), columnId: col.id, title: 'New task', description: '', assigneeIds: [], dueDate: null, labelIds: [] }],
+                    tasks: [
+                      ...content.tasks,
+                      { id: newId(), columnId: col.id, title: 'New task', description: '', assigneeIds: [], dueDate: null, labelIds: [] },
+                    ],
                   })
                 }
               >
@@ -150,7 +192,10 @@ export function TaskBoardEditor({ content, onChange, ctx }: EditorProps<TaskBoar
           onClick={() =>
             onChange({
               ...content,
-              columns: [...content.columns, { id: newId(), name: content.columns.length ? `Column ${content.columns.length + 1}` : 'To do', category: 'todo' }],
+              columns: [
+                ...content.columns,
+                { id: newId(), name: content.columns.length ? `Column ${content.columns.length + 1}` : 'To do', category: 'todo' },
+              ],
             })
           }
         >

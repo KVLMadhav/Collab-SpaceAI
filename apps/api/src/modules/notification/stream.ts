@@ -102,7 +102,8 @@ export class NotificationStreams {
       lastSent = id;
       write(`id: ${n.id}\nevent: notification\ndata: ${JSON.stringify(n)}\n\n`);
     };
-    const sendUnread = async () => write(`event: unread\ndata: ${JSON.stringify({ unreadCount: await this.notifications.unreadCount(userId) })}\n\n`);
+    const sendUnread = async () =>
+      write(`event: unread\ndata: ${JSON.stringify({ unreadCount: await this.notifications.unreadCount(userId) })}\n\n`);
 
     // Serialise everything this stream sends, so events stay in id order.
     let chain: Promise<void> = Promise.resolve();

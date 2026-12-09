@@ -1,4 +1,13 @@
-import { COLUMN_TYPES, cellFits, sortedRows, type CellValue, type ColumnType, type TableColumn, type TableContent, type TableRow } from '@collab/shared';
+import {
+  COLUMN_TYPES,
+  cellFits,
+  sortedRows,
+  type CellValue,
+  type ColumnType,
+  type TableColumn,
+  type TableContent,
+  type TableRow,
+} from '@collab/shared';
 import { useState, type KeyboardEvent } from 'react';
 import { ConfirmDialog, newId, type EditorProps } from '../common.tsx';
 
@@ -16,7 +25,17 @@ export function moveCellFocus(e: KeyboardEvent<HTMLTableElement>) {
   const r = rows.indexOf(row);
   const c = [...row.children].indexOf(cell);
   const [nr, nc] =
-    e.key === 'ArrowUp' ? [r - 1, c] : e.key === 'ArrowDown' ? [r + 1, c] : e.key === 'ArrowLeft' ? [r, c - 1] : e.key === 'ArrowRight' ? [r, c + 1] : e.key === 'Home' ? [r, 0] : [r, row.children.length - 1];
+    e.key === 'ArrowUp'
+      ? [r - 1, c]
+      : e.key === 'ArrowDown'
+        ? [r + 1, c]
+        : e.key === 'ArrowLeft'
+          ? [r, c - 1]
+          : e.key === 'ArrowRight'
+            ? [r, c + 1]
+            : e.key === 'Home'
+              ? [r, 0]
+              : [r, row.children.length - 1];
   const target = rows[nr]?.children[nc];
   const control = target?.querySelector<HTMLElement>('input, select, button, textarea');
   if (!control) return;
@@ -26,7 +45,8 @@ export function moveCellFocus(e: KeyboardEvent<HTMLTableElement>) {
 
 /** Changing a column's type clears cells that no longer fit, so the table always stays valid. */
 function retype(content: TableContent, col: TableColumn, type: ColumnType): TableContent {
-  const next: TableColumn = type === 'select' ? { id: col.id, name: col.name, type, options: col.options ?? [] } : { id: col.id, name: col.name, type };
+  const next: TableColumn =
+    type === 'select' ? { id: col.id, name: col.name, type, options: col.options ?? [] } : { id: col.id, name: col.name, type };
   return {
     ...content,
     columns: content.columns.map((c) => (c.id === col.id ? next : c)),
@@ -42,7 +62,14 @@ function retype(content: TableContent, col: TableColumn, type: ColumnType): Tabl
 
 /** Options are edited as a comma-separated list; existing labels keep their option IDs. */
 function setOptions(content: TableContent, col: TableColumn, text: string): TableContent {
-  const labels = [...new Set(text.split(',').map((s) => s.trim()).filter(Boolean))].slice(0, 100);
+  const labels = [
+    ...new Set(
+      text
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    ),
+  ].slice(0, 100);
   const options = labels.map((label) => col.options?.find((o) => o.label === label) ?? { id: newId(), label: label.slice(0, 100) });
   const keep = new Set(options.map((o) => o.id));
   const next = { ...col, options };
@@ -59,7 +86,17 @@ function setOptions(content: TableContent, col: TableColumn, text: string): Tabl
   };
 }
 
-function CellInput({ col, value, onChange, label }: { col: TableColumn; value: CellValue | undefined; onChange: (v: CellValue) => void; label: string }) {
+function CellInput({
+  col,
+  value,
+  onChange,
+  label,
+}: {
+  col: TableColumn;
+  value: CellValue | undefined;
+  onChange: (v: CellValue) => void;
+  label: string;
+}) {
   switch (col.type) {
     case 'number':
       return (
@@ -73,7 +110,14 @@ function CellInput({ col, value, onChange, label }: { col: TableColumn; value: C
     case 'boolean':
       return <input aria-label={label} type="checkbox" checked={value === true} onChange={(e) => onChange(e.target.checked)} />;
     case 'date':
-      return <input aria-label={label} type="date" value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value || null)} />;
+      return (
+        <input
+          aria-label={label}
+          type="date"
+          value={typeof value === 'string' ? value : ''}
+          onChange={(e) => onChange(e.target.value || null)}
+        />
+      );
     case 'select':
       return (
         <select aria-label={label} value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value || null)}>
@@ -86,7 +130,13 @@ function CellInput({ col, value, onChange, label }: { col: TableColumn; value: C
         </select>
       );
     default:
-      return <input aria-label={label} value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value === '' ? null : e.target.value)} />;
+      return (
+        <input
+          aria-label={label}
+          value={typeof value === 'string' ? value : ''}
+          onChange={(e) => onChange(e.target.value === '' ? null : e.target.value)}
+        />
+      );
   }
 }
 
@@ -121,10 +171,22 @@ export function TableEditor({ content, onChange }: EditorProps<TableContent>) {
                   key={col.id}
                   scope="col"
                   data-item-id={col.id}
-                  aria-sort={content.sort?.columnId === col.id ? (content.sort.direction === 'asc' ? 'ascending' : 'descending') : undefined}
+                  aria-sort={
+                    content.sort?.columnId === col.id ? (content.sort.direction === 'asc' ? 'ascending' : 'descending') : undefined
+                  }
                 >
-                  <input aria-label={`Column ${i + 1} name`} value={col.name} onChange={(e) => onChange({ ...content, columns: content.columns.map((c) => (c.id === col.id ? { ...c, name: e.target.value } : c)) })} />
-                  <select aria-label={`Column ${i + 1} type`} value={col.type} onChange={(e) => onChange(retype(content, col, e.target.value as ColumnType))}>
+                  <input
+                    aria-label={`Column ${i + 1} name`}
+                    value={col.name}
+                    onChange={(e) =>
+                      onChange({ ...content, columns: content.columns.map((c) => (c.id === col.id ? { ...c, name: e.target.value } : c)) })
+                    }
+                  />
+                  <select
+                    aria-label={`Column ${i + 1} type`}
+                    value={col.type}
+                    onChange={(e) => onChange(retype(content, col, e.target.value as ColumnType))}
+                  >
                     {COLUMN_TYPES.map((t) => (
                       <option key={t} value={t}>
                         {t}
@@ -141,7 +203,11 @@ export function TableEditor({ content, onChange }: EditorProps<TableContent>) {
                   )}
                   <button
                     aria-label={`Delete column ${col.name}`}
-                    onClick={() => (content.rows.some((r) => r.cells[col.id] !== undefined && r.cells[col.id] !== null) ? setConfirmColumn(col) : removeColumn(col))}
+                    onClick={() =>
+                      content.rows.some((r) => r.cells[col.id] !== undefined && r.cells[col.id] !== null)
+                        ? setConfirmColumn(col)
+                        : removeColumn(col)
+                    }
                   >
                     ✕
                   </button>
@@ -157,11 +223,21 @@ export function TableEditor({ content, onChange }: EditorProps<TableContent>) {
               <tr key={row.id} data-item-id={row.id}>
                 {content.columns.map((col) => (
                   <td key={col.id}>
-                    <CellInput label={`Row ${r + 1} ${col.name}`} col={col} value={row.cells[col.id]} onChange={(v) => setCell(row, col.id, v)} />
+                    <CellInput
+                      label={`Row ${r + 1} ${col.name}`}
+                      col={col}
+                      value={row.cells[col.id]}
+                      onChange={(v) => setCell(row, col.id, v)}
+                    />
                   </td>
                 ))}
                 <td>
-                  <button aria-label={`Delete row ${r + 1}`} onClick={() => onChange({ ...content, rows: content.rows.filter((x) => x.id !== row.id) })}>✕</button>
+                  <button
+                    aria-label={`Delete row ${r + 1}`}
+                    onClick={() => onChange({ ...content, rows: content.rows.filter((x) => x.id !== row.id) })}
+                  >
+                    ✕
+                  </button>
                 </td>
               </tr>
             ))}
@@ -169,15 +245,32 @@ export function TableEditor({ content, onChange }: EditorProps<TableContent>) {
         </table>
       </div>
       <div className="toolbar">
-        <button onClick={() => onChange({ ...content, columns: [...content.columns, { id: newId(), name: `Column ${content.columns.length + 1}`, type: 'text' }] })}>Add column</button>
-        <button disabled={content.columns.length === 0} onClick={() => onChange({ ...content, rows: [...content.rows, { id: newId(), cells: {} }] })}>
+        <button
+          onClick={() =>
+            onChange({
+              ...content,
+              columns: [...content.columns, { id: newId(), name: `Column ${content.columns.length + 1}`, type: 'text' }],
+            })
+          }
+        >
+          Add column
+        </button>
+        <button
+          disabled={content.columns.length === 0}
+          onClick={() => onChange({ ...content, rows: [...content.rows, { id: newId(), cells: {} }] })}
+        >
           Add row
         </button>
         <label className="inline">
           Sort by
           <select
             value={content.sort?.columnId ?? ''}
-            onChange={(e) => onChange({ ...content, sort: e.target.value ? { columnId: e.target.value, direction: content.sort?.direction ?? 'asc' } : null })}
+            onChange={(e) =>
+              onChange({
+                ...content,
+                sort: e.target.value ? { columnId: e.target.value, direction: content.sort?.direction ?? 'asc' } : null,
+              })
+            }
           >
             <option value="">Not sorted</option>
             {content.columns.map((c) => (
@@ -188,7 +281,11 @@ export function TableEditor({ content, onChange }: EditorProps<TableContent>) {
           </select>
         </label>
         {content.sort && (
-          <button onClick={() => onChange({ ...content, sort: { ...content.sort!, direction: content.sort!.direction === 'asc' ? 'desc' : 'asc' } })}>
+          <button
+            onClick={() =>
+              onChange({ ...content, sort: { ...content.sort!, direction: content.sort!.direction === 'asc' ? 'desc' : 'asc' } })
+            }
+          >
             {content.sort.direction === 'asc' ? 'Ascending' : 'Descending'}
           </button>
         )}

@@ -36,12 +36,16 @@ export function SearchPage() {
           Search
         </button>
       </form>
-      <p className="meta">Matches come from sheets and comments you can open. The search index may lag a few seconds behind the latest edits.</p>
+      <p className="meta">
+        Matches come from sheets and comments you can open. The search index may lag a few seconds behind the latest edits.
+      </p>
       {!q && <Status kind="info">Type a word or phrase to search this workspace.</Status>}
       {q && results.loading && <Status kind="loading">Searching…</Status>}
       {results.error !== null && <ErrorState error={results.error} onRetry={() => void results.reload()} />}
       {q && !results.loading && results.error === null && (
-        <Status kind={items.length ? 'info' : 'empty'}>{items.length ? `${items.length} ${items.length === 1 ? 'match' : 'matches'}.` : 'No matches.'}</Status>
+        <Status kind={items.length ? 'info' : 'empty'}>
+          {items.length ? `${items.length} ${items.length === 1 ? 'match' : 'matches'}.` : 'No matches.'}
+        </Status>
       )}
       {items.length > 0 && (
         <ol className="search-results">

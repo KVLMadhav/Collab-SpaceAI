@@ -196,7 +196,17 @@ export async function insertRevision(db: Queryable, r: NewRevision): Promise<Rev
   await db.query(
     `INSERT INTO sheet_versions (id, sheet_id, version, schema_version, content, created_by, reason, label, content_version, restored_from_id)
      VALUES ($1, $2, (SELECT coalesce(max(version), 0) + 1 FROM sheet_versions WHERE sheet_id = $2), $3, $4, $5, $6, $7, $8, $9)`,
-    [id, r.sheetId, r.schemaVersion, JSON.stringify(r.content), r.createdBy, r.reason, r.label ?? null, r.contentVersion, r.restoredFromId ?? null],
+    [
+      id,
+      r.sheetId,
+      r.schemaVersion,
+      JSON.stringify(r.content),
+      r.createdBy,
+      r.reason,
+      r.label ?? null,
+      r.contentVersion,
+      r.restoredFromId ?? null,
+    ],
   );
   await db.query('UPDATE sheets SET current_version_id = $2 WHERE id = $1', [r.sheetId, id]);
   const { rows } = await db.query<RevisionRow>(
@@ -377,11 +387,10 @@ export function createSheetContentService(pool: pg.Pool, opts: { autosaveInterva
     const added = collectSheetRefs(sheet.type, content).filter((r) => !before.has(r));
     let okRefs = new Set<string>();
     if (added.length) {
-      const { rows } = await db.query<{ id: string }>('SELECT id FROM sheets WHERE workspace_id = $1 AND id = ANY($2::uuid[]) AND id <> $3', [
-        workspaceId,
-        added,
-        sheet.id,
-      ]);
+      const { rows } = await db.query<{ id: string }>(
+        'SELECT id FROM sheets WHERE workspace_id = $1 AND id = ANY($2::uuid[]) AND id <> $3',
+        [workspaceId, added, sheet.id],
+      );
       okRefs = new Set(rows.map((r) => r.id));
     }
     const refOk = (id: string) => (before.has(id) && id !== sheet.id) || okRefs.has(id);
@@ -402,7 +411,14 @@ export function createSheetContentService(pool: pg.Pool, opts: { autosaveInterva
         ...c,
         blocks: c.blocks.map((b) =>
           'spans' in b
-            ? { ...b, spans: normalizeSpans(b.spans.map((sp) => (sp.link?.kind === 'sheet' && !refOk(sp.link.sheetId) ? { text: sp.text, ...(sp.marks ? { marks: sp.marks } : {}) } : sp))) }
+            ? {
+                ...b,
+                spans: normalizeSpans(
+                  b.spans.map((sp) =>
+                    sp.link?.kind === 'sheet' && !refOk(sp.link.sheetId) ? { text: sp.text, ...(sp.marks ? { marks: sp.marks } : {}) } : sp,
+                  ),
+                ),
+              }
             : b,
         ),
       } as SheetContent;
@@ -439,7 +455,8 @@ export function createSheetContentService(pool: pg.Pool, opts: { autosaveInterva
       if (sealed) created.push(sealed);
       head = await writeHead(client, actor, workspaceId, sheetId, content);
       await syncLinks(client, actor, workspaceId, sheetId, collectSheetRefs(sheet.type, content));
-      if (await recordAssignments(client, actor, workspaceId, sheetId, sheet.type, before, content, head.version, opts.source)) assigned = true;
+      if (await recordAssignments(client, actor, workspaceId, sheetId, sheet.type, before, content, head.version, opts.source))
+        assigned = true;
     }
     if (opts.checkpoint) {
       created.push(
@@ -453,7 +470,10 @@ export function createSheetContentService(pool: pg.Pool, opts: { autosaveInterva
           label: opts.label ?? null,
         }),
       );
-      await audit(client, actor, workspaceId, 'sheet.checkpoint_created', sheetId, { contentVersion: head.version, label: opts.label ?? null });
+      await audit(client, actor, workspaceId, 'sheet.checkpoint_created', sheetId, {
+        contentVersion: head.version,
+        label: opts.label ?? null,
+      });
     }
     if (created.length) latest = await latestRevision(client, sheetId);
     return { ...toContent(sheet, head, latest), unchanged: unchanged && !opts.checkpoint, revisionsCreated: created };
@@ -516,7 +536,11 @@ export function createSheetContentService(pool: pg.Pool, opts: { autosaveInterva
         staleCheck(head, body.baseVersion);
         const previous = upgradeSheetContent(sheet.type, head.content);
         const content = await validate(client, workspaceId, sheet, previous, body.content);
-        const res = await writeContent(client, actor, workspaceId, sheet, head, content, { checkpoint: body.checkpoint, label: body.label ?? null, source: 'rest' });
+        const res = await writeContent(client, actor, workspaceId, sheet, head, content, {
+          checkpoint: body.checkpoint,
+          label: body.label ?? null,
+          source: 'rest',
+        });
         return { res, type: sheet.type, content };
       }).then(async ({ res, type, content }) => {
         afterWrite();
@@ -554,16 +578,36 @@ export function createSheetContentService(pool: pg.Pool, opts: { autosaveInterva
       let target: { revisionId: string | null; number: number | null; label: string; checksum: string; byteSize: number; content: unknown };
       if (to === 'current') {
         const head = await loadHead(pool, workspaceId, sheetId);
-        target = { revisionId: null, number: null, label: `Current (edit ${head.version})`, checksum: head.checksum, byteSize: head.byte_size, content: head.content };
+        target = {
+          revisionId: null,
+          number: null,
+          label: `Current (edit ${head.version})`,
+          checksum: head.checksum,
+          byteSize: head.byte_size,
+          content: head.content,
+        };
       } else {
         const r = await loadRevision(pool, sheetId, to);
-        target = { revisionId: r.id, number: r.version, label: `Revision ${r.version}`, checksum: r.checksum, byteSize: r.byte_size, content: r.content };
+        target = {
+          revisionId: r.id,
+          number: r.version,
+          label: `Revision ${r.version}`,
+          checksum: r.checksum,
+          byteSize: r.byte_size,
+          content: r.content,
+        };
       }
       const type: SheetType = sheet.type;
       const diff = diffContent(type, upgradeSheetContent(type, from.content), upgradeSheetContent(type, target.content));
       return {
         from: { revisionId: from.id, number: from.version, checksum: from.checksum, byteSize: from.byte_size },
-        to: { revisionId: target.revisionId, number: target.number, label: target.label, checksum: target.checksum, byteSize: target.byteSize },
+        to: {
+          revisionId: target.revisionId,
+          number: target.number,
+          label: target.label,
+          checksum: target.checksum,
+          byteSize: target.byteSize,
+        },
         identical: diff.identical,
         checksumEqual: from.checksum === target.checksum,
         byteSizeDelta: target.byteSize - from.byte_size,
@@ -573,7 +617,13 @@ export function createSheetContentService(pool: pg.Pool, opts: { autosaveInterva
     },
 
     /** Restore = write the old content as a NEW head version and a NEW revision. History is never rewritten. */
-    async restore(actor: Actor, workspaceId: string, sheetId: string, revisionId: string, baseVersion: number): Promise<SaveSheetContentResponse> {
+    async restore(
+      actor: Actor,
+      workspaceId: string,
+      sheetId: string,
+      revisionId: string,
+      baseVersion: number,
+    ): Promise<SaveSheetContentResponse> {
       await authorize(pool, actor.userId, workspaceId, 'sheet.update');
       // Persist live edits held in memory first, so sealing the head below includes them.
       await hooks?.flush(workspaceId, sheetId).catch(() => {});
@@ -606,7 +656,13 @@ export function createSheetContentService(pool: pg.Pool, opts: { autosaveInterva
         await enqueue(client, `sheet.restored:${restored.id}`, {
           type: 'sheet.restored',
           workspaceId,
-          payload: { sheetId, actorId: actor.userId, revisionId: restored.id, restoredRevisionNumber: rev.version, newRevisionNumber: restored.number },
+          payload: {
+            sheetId,
+            actorId: actor.userId,
+            revisionId: restored.id,
+            restoredRevisionNumber: rev.version,
+            newRevisionNumber: restored.number,
+          },
         });
         await audit(client, actor, workspaceId, 'sheet.revision_restored', sheetId, {
           restoredRevisionId: rev.id,

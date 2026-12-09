@@ -36,7 +36,10 @@ const envSchema = z
       .transform((v): false | string[] => {
         const t = v.trim();
         if (t === 'false' || t === '') return false;
-        return t.split(',').map((x) => x.trim()).filter(Boolean);
+        return t
+          .split(',')
+          .map((x) => x.trim())
+          .filter(Boolean);
       }),
     /** Only false for plain-HTTP local development. Always true in production. */
     COOKIE_SECURE: z
@@ -104,10 +107,18 @@ const envSchema = z
       ctx.addIssue({ code: 'custom', path: ['ANTHROPIC_API_KEY'], message: 'required when AI_CHAT_PROVIDER=anthropic' });
     }
     if (env.AI_EMBEDDING_PROVIDER === 'http' && (!env.AI_EMBEDDING_URL || !env.AI_EMBEDDING_API_KEY)) {
-      ctx.addIssue({ code: 'custom', path: ['AI_EMBEDDING_URL'], message: 'AI_EMBEDDING_URL and AI_EMBEDDING_API_KEY are required when AI_EMBEDDING_PROVIDER=http' });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['AI_EMBEDDING_URL'],
+        message: 'AI_EMBEDDING_URL and AI_EMBEDDING_API_KEY are required when AI_EMBEDDING_PROVIDER=http',
+      });
     }
     if (Array.isArray(env.TRUST_PROXY) && env.TRUST_PROXY.some((x) => x === 'true' || /^\d+$/.test(x))) {
-      ctx.addIssue({ code: 'custom', path: ['TRUST_PROXY'], message: 'list proxy addresses or CIDRs (e.g. uniquelocal), not "true" or a hop count' });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['TRUST_PROXY'],
+        message: 'list proxy addresses or CIDRs (e.g. uniquelocal), not "true" or a hop count',
+      });
     }
     if (env.NODE_ENV === 'production' && !env.COOKIE_SECURE) {
       ctx.addIssue({ code: 'custom', path: ['COOKIE_SECURE'], message: 'must be true in production' });

@@ -42,7 +42,10 @@ describe('ErrorState', () => {
 
 describe('AuthPage', () => {
   it('shows validation errors before calling the server', async () => {
-    stubFetch({ '/api/v1/auth/me': { status: 401, body: { error: { code: 'UNAUTHENTICATED', message: 'x', requestId: 'r' } } }, '/api/v1/auth/refresh': { status: 401 } });
+    stubFetch({
+      '/api/v1/auth/me': { status: 401, body: { error: { code: 'UNAUTHENTICATED', message: 'x', requestId: 'r' } } },
+      '/api/v1/auth/refresh': { status: 401 },
+    });
     render(
       <MemoryRouter>
         <AuthProvider>

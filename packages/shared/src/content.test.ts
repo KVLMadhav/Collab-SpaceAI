@@ -15,15 +15,21 @@ import {
   type TableContent,
 } from './index.ts';
 
-const fails = (type: Parameters<typeof parseSheetContent>[0], content: unknown) =>
-  expect(() => parseSheetContent(type, content)).toThrow();
+const fails = (type: Parameters<typeof parseSheetContent>[0], content: unknown) => expect(() => parseSheetContent(type, content)).toThrow();
 
 describe('RICH_TEXT schema', () => {
   const ok = {
     schemaVersion: 2,
     blocks: [
       { id: uuid(), type: 'heading', level: 2, spans: [{ text: 'Plan' }] },
-      { id: uuid(), type: 'paragraph', spans: [{ text: 'Bold', marks: ['bold'] }, { text: ' link', link: { kind: 'url', href: 'https://example.com' } }] },
+      {
+        id: uuid(),
+        type: 'paragraph',
+        spans: [
+          { text: 'Bold', marks: ['bold'] },
+          { text: ' link', link: { kind: 'url', href: 'https://example.com' } },
+        ],
+      },
       { id: uuid(), type: 'bulleted_list_item', indent: 1, spans: [{ text: 'item' }] },
       { id: uuid(), type: 'numbered_list_item', indent: 0, spans: [] },
       { id: uuid(), type: 'quote', spans: [{ text: 'q' }] },
@@ -43,7 +49,13 @@ describe('RICH_TEXT schema', () => {
     fails('RICH_TEXT', p({ id: 'block-1', type: 'paragraph', spans: [] }));
     fails('RICH_TEXT', p({ id: uuid(), type: 'heading', level: 7, spans: [] }));
     const id = uuid();
-    fails('RICH_TEXT', { schemaVersion: 2, blocks: [{ id, type: 'divider' }, { id, type: 'divider' }] });
+    fails('RICH_TEXT', {
+      schemaVersion: 2,
+      blocks: [
+        { id, type: 'divider' },
+        { id, type: 'divider' },
+      ],
+    });
     fails('RICH_TEXT', { schemaVersion: 1, blocks: [] }); // writes must use the current version
   });
 });
@@ -69,7 +81,9 @@ describe('TABLE schema', () => {
     ...extra,
   });
   it('accepts typed cells and empty cells', () => {
-    expect(() => parseSheetContent('TABLE', table({ [name]: 'a', [amount]: 3.5, [done]: true, [due]: '2026-12-31', [status]: open }))).not.toThrow();
+    expect(() =>
+      parseSheetContent('TABLE', table({ [name]: 'a', [amount]: 3.5, [done]: true, [due]: '2026-12-31', [status]: open })),
+    ).not.toThrow();
     expect(() => parseSheetContent('TABLE', table({ [amount]: null }))).not.toThrow();
   });
   it('rejects values that do not fit the column type, unknown columns and bad sort metadata', () => {
@@ -102,7 +116,15 @@ describe('TASK_BOARD schema', () => {
     const col = uuid();
     const label = uuid();
     const user = uuid();
-    const task = { id: uuid(), columnId: col, title: 'Ship', description: '', assigneeIds: [user], dueDate: '2027-01-15', labelIds: [label] };
+    const task = {
+      id: uuid(),
+      columnId: col,
+      title: 'Ship',
+      description: '',
+      assigneeIds: [user],
+      dueDate: '2027-01-15',
+      labelIds: [label],
+    };
     const board = (t: unknown) => ({
       schemaVersion: 2,
       columns: [{ id: col, name: 'Doing', category: 'in_progress' }],
@@ -147,7 +169,12 @@ describe('schema versions', () => {
     const rt = upgradeSheetContent('RICH_TEXT', { schemaVersion: 1, blocks: [{ id, kind: 'heading', text: 'Title' }] });
     expect(rt).toEqual({ schemaVersion: CONTENT_SCHEMA_VERSION, blocks: [{ id, type: 'heading', level: 1, spans: [{ text: 'Title' }] }] });
     expect(upgradeSheetContent('NOTE', { schemaVersion: 1, text: 'x' })).toEqual({ schemaVersion: 2, text: 'x', links: [] });
-    expect(upgradeSheetContent('TABLE', { schemaVersion: 1, columns: [], rows: [] })).toEqual({ schemaVersion: 2, columns: [], rows: [], sort: null });
+    expect(upgradeSheetContent('TABLE', { schemaVersion: 1, columns: [], rows: [] })).toEqual({
+      schemaVersion: 2,
+      columns: [],
+      rows: [],
+      sort: null,
+    });
     expect(() => upgradeSheetContent('NOTE', { schemaVersion: 99, text: 'x' })).toThrow();
   });
 });

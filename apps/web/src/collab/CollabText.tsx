@@ -18,9 +18,32 @@ export interface CollabBinding {
 }
 
 const MIRROR_PROPS = [
-  'boxSizing', 'width', 'height', 'overflowX', 'overflowY', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth',
-  'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'fontStyle', 'fontVariant', 'fontWeight', 'fontStretch', 'fontSize',
-  'lineHeight', 'fontFamily', 'textAlign', 'textTransform', 'textIndent', 'letterSpacing', 'wordSpacing', 'tabSize',
+  'boxSizing',
+  'width',
+  'height',
+  'overflowX',
+  'overflowY',
+  'borderTopWidth',
+  'borderRightWidth',
+  'borderBottomWidth',
+  'borderLeftWidth',
+  'paddingTop',
+  'paddingRight',
+  'paddingBottom',
+  'paddingLeft',
+  'fontStyle',
+  'fontVariant',
+  'fontWeight',
+  'fontStretch',
+  'fontSize',
+  'lineHeight',
+  'fontFamily',
+  'textAlign',
+  'textTransform',
+  'textIndent',
+  'letterSpacing',
+  'wordSpacing',
+  'tabSize',
 ] as const;
 
 /** Pixel position of character `index` inside a textarea (mirror-element technique). */
@@ -166,7 +189,13 @@ export function CollabTextarea({
           const c = caretCoordinates(el, at);
           const selecting = Math.abs(p.cursor!.head - p.cursor!.anchor);
           return (
-            <span key={p.clientId} aria-hidden="true" className="remote-caret" data-peer={p.user.name} style={{ top: c.top, left: c.left, height: c.height, borderColor: p.user.color }}>
+            <span
+              key={p.clientId}
+              aria-hidden="true"
+              className="remote-caret"
+              data-peer={p.user.name}
+              style={{ top: c.top, left: c.left, height: c.height, borderColor: p.user.color }}
+            >
               <span className="remote-caret-label" style={{ background: p.user.color }}>
                 {p.user.name}
                 {selecting ? ` (${selecting} selected)` : ''}

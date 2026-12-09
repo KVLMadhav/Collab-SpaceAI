@@ -37,11 +37,15 @@ export function aiRoutes(ai: AiService) {
     r.get(`${base}/status`, { schema: { tags, params: workspaceParams, response: { 200: aiStatusResponse } } }, async (req) =>
       ai.status(actorOf(req), req.params.workspaceId),
     );
-    r.get(`${base}/search`, { schema: { tags, params: workspaceParams, querystring: aiSearchQuery, response: { 200: aiSearchResponse } } }, async (req, reply) =>
-      ai.search(actorOf(req), req.params.workspaceId, req.query.q, req.query.limit, cancelOnClose(reply)),
+    r.get(
+      `${base}/search`,
+      { schema: { tags, params: workspaceParams, querystring: aiSearchQuery, response: { 200: aiSearchResponse } } },
+      async (req, reply) => ai.search(actorOf(req), req.params.workspaceId, req.query.q, req.query.limit, cancelOnClose(reply)),
     );
-    r.post(`${base}/ask`, { schema: { tags, params: workspaceParams, body: aiAskBody, response: { 200: aiAnswerResponse } } }, async (req, reply) =>
-      ai.ask(actorOf(req), req.params.workspaceId, req.body.question, cancelOnClose(reply)),
+    r.post(
+      `${base}/ask`,
+      { schema: { tags, params: workspaceParams, body: aiAskBody, response: { 200: aiAnswerResponse } } },
+      async (req, reply) => ai.ask(actorOf(req), req.params.workspaceId, req.body.question, cancelOnClose(reply)),
     );
     r.post(`${base}/summary`, { schema: { tags, params: workspaceParams, response: { 200: aiSummaryResponse } } }, async (req, reply) =>
       ai.summary(actorOf(req), req.params.workspaceId, cancelOnClose(reply)),

@@ -33,7 +33,10 @@ export type AiSourceType = (typeof AI_SOURCE_TYPES)[number];
 // Requests
 // ---------------------------------------------------------------------------------------------
 const question = z.string().trim().min(1).max(AI_QUESTION_MAX_CHARS);
-export const aiSearchQuery = z.object({ q: question, limit: z.coerce.number().int().min(1).max(AI_MAX_RESULTS).default(AI_DEFAULT_RESULTS) });
+export const aiSearchQuery = z.object({
+  q: question,
+  limit: z.coerce.number().int().min(1).max(AI_MAX_RESULTS).default(AI_DEFAULT_RESULTS),
+});
 export const aiAskBody = z.object({ question }).strict();
 export const aiTaskProposalBody = z.object({ focus: question.optional() }).strict();
 export const aiAcceptProposalBody = z
@@ -102,15 +105,33 @@ export const aiAnswerResponse = meta.extend({
 export type AiAnswerResponse = z.infer<typeof aiAnswerResponse>;
 
 export const aiSummaryResponse = meta.extend({
-  scope: z.object({ workspaceName: z.string(), activeSheets: z.number().int(), byType: z.record(z.string(), z.number().int()), generatedAt: z.string() }),
+  scope: z.object({
+    workspaceName: z.string(),
+    activeSheets: z.number().int(),
+    byType: z.record(z.string(), z.number().int()),
+    generatedAt: z.string(),
+  }),
   topics: z.array(aiClaimDto),
-  openTasks: z.array(z.object({ title: z.string(), status: z.string(), dueDate: z.string().nullable(), assignees: z.array(z.string()), sources: z.array(z.string()) })),
+  openTasks: z.array(
+    z.object({
+      title: z.string(),
+      status: z.string(),
+      dueDate: z.string().nullable(),
+      assignees: z.array(z.string()),
+      sources: z.array(z.string()),
+    }),
+  ),
   changes: z.array(z.object({ date: z.string(), text: z.string(), sources: z.array(z.string()) })),
   sources: z.array(aiSourceDto),
 });
 export type AiSummaryResponse = z.infer<typeof aiSummaryResponse>;
 
-export const aiDecisionDto = z.object({ question: z.string(), options: z.array(z.string()), reason: z.string(), sources: z.array(z.string()) });
+export const aiDecisionDto = z.object({
+  question: z.string(),
+  options: z.array(z.string()),
+  reason: z.string(),
+  sources: z.array(z.string()),
+});
 export const aiDecisionsResponse = meta.extend({ decisions: z.array(aiDecisionDto), sources: z.array(aiSourceDto) });
 export type AiDecisionsResponse = z.infer<typeof aiDecisionsResponse>;
 
@@ -130,7 +151,13 @@ export const aiTaskProposalDto = z.object({
 export type AiTaskProposalDto = z.infer<typeof aiTaskProposalDto>;
 export const aiTaskProposalsResponse = meta.extend({ proposals: z.array(aiTaskProposalDto), sources: z.array(aiSourceDto) });
 export type AiTaskProposalsResponse = z.infer<typeof aiTaskProposalsResponse>;
-export const aiAcceptProposalResponse = z.object({ proposalId: z.string().uuid(), sheetId: z.string().uuid(), taskId: z.string().uuid(), created: z.boolean(), contentVersion: z.number().int() });
+export const aiAcceptProposalResponse = z.object({
+  proposalId: z.string().uuid(),
+  sheetId: z.string().uuid(),
+  taskId: z.string().uuid(),
+  created: z.boolean(),
+  contentVersion: z.number().int(),
+});
 
 export const aiStatusResponse = z.object({
   enabled: z.boolean(),
@@ -201,7 +228,10 @@ const STOP = new Set(
 /** Lower-cased content words with a crude plural/-ing/-ed strip. Deterministic. */
 export function contentTokens(text: string): string[] {
   const out: string[] = [];
-  for (const raw of text.toLowerCase().normalize('NFKC').match(/[\p{L}\p{N}]+/gu) ?? []) {
+  for (const raw of text
+    .toLowerCase()
+    .normalize('NFKC')
+    .match(/[\p{L}\p{N}]+/gu) ?? []) {
     if (raw.length < 2 || STOP.has(raw)) continue;
     let t = raw;
     if (t.length > 5 && t.endsWith('ing')) t = t.slice(0, -3);

@@ -117,7 +117,9 @@ try {
   // After an in-app navigation, focus is on the new page's heading (screen readers announce it).
   await until(async () => (await A.evaluate(() => document.activeElement?.tagName)) === 'H1', 'focus to move to the new heading', 3000);
   assert.match(await A.title(), /^Meeting notes/);
-  step('Ann created all five sheet types from the sidebar form (keyboard Enter); each opened at /w/<ws>/s/<sheet> with focus on its heading');
+  step(
+    'Ann created all five sheet types from the sidebar form (keyboard Enter); each opened at /w/<ws>/s/<sheet> with focus on its heading',
+  );
 
   // ---------------------------------------------------------------- rich text: formatting, focus view, two-session editing
   current = 'rich text';
@@ -153,14 +155,22 @@ try {
   await saved(A);
   await saved(B);
   const expectText = 'Note: Budget stays at 10k for Q1';
-  await until(async () => (await A.getByLabel('Block 2 text').inputValue()) === expectText && (await B.getByLabel('Block 2 text').inputValue()) === expectText, 'both editors to converge').catch(async (e) => {
-    throw new Error(`${e.message}: Ann sees "${await A.getByLabel('Block 2 text').inputValue()}", Ben sees "${await B.getByLabel('Block 2 text').inputValue()}"`);
+  await until(
+    async () =>
+      (await A.getByLabel('Block 2 text').inputValue()) === expectText && (await B.getByLabel('Block 2 text').inputValue()) === expectText,
+    'both editors to converge',
+  ).catch(async (e) => {
+    throw new Error(
+      `${e.message}: Ann sees "${await A.getByLabel('Block 2 text').inputValue()}", Ben sees "${await B.getByLabel('Block 2 text').inputValue()}"`,
+    );
   });
   await until(async () => {
     const c = await content(A, ws, sheets['Launch plan']);
     return c.blocks[1].spans.map((s) => s.text).join('') === expectText;
   }, 'the server copy to hold both edits');
-  step(`Ctrl+B bolded a selection; Ann and Ben typed into the same block at once and both views and the database converged on "${expectText}"`);
+  step(
+    `Ctrl+B bolded a selection; Ann and Ben typed into the same block at once and both views and the database converged on "${expectText}"`,
+  );
 
   // Focus view on a common laptop screen (1366x768): sidebar hidden, way back and save status stay visible.
   await A.getByRole('button', { name: 'Focus view' }).click();
@@ -168,14 +178,20 @@ try {
   assert.equal(await A.getByRole('navigation', { name: 'Workspace and sheets' }).count(), 0);
   await A.mouse.wheel(0, 3000);
   await sleep(200);
-  for (const loc of [A.getByRole('link', { name: /Workspace overview/ }), A.getByRole('status').filter({ hasText: /^Live/ }), A.getByRole('button', { name: 'Exit focus view' })]) {
+  for (const loc of [
+    A.getByRole('link', { name: /Workspace overview/ }),
+    A.getByRole('status').filter({ hasText: /^Live/ }),
+    A.getByRole('button', { name: 'Exit focus view' }),
+  ]) {
     const box = await loc.boundingBox();
     assert.ok(box && box.y >= 0 && box.y + box.height <= 768, 'stays in the viewport after scrolling');
   }
   await scan(A, 'rich text editor, focus view');
   await A.reload();
   await A.getByRole('button', { name: 'Exit focus view' }).click();
-  step('focus view at 1366x768 hides the sidebar, keeps the back link, save status and exit button on screen while scrolling, and survives a reload');
+  step(
+    'focus view at 1366x768 hides the sidebar, keeps the back link, save status and exit button on screen while scrolling, and survives a reload',
+  );
 
   // ---------------------------------------------------------------- table: typed cells, keyboard navigation, sort
   current = 'table';
@@ -197,13 +213,21 @@ try {
   await A.keyboard.type('Scaleway');
   await A.getByLabel('Sort by').selectOption({ label: 'Monthly cost' });
   await saved(A);
-  await A.getByRole('columnheader', { name: /Monthly cost/ }).and(A.locator('[aria-sort="ascending"]')).waitFor();
+  await A.getByRole('columnheader', { name: /Monthly cost/ })
+    .and(A.locator('[aria-sort="ascending"]'))
+    .waitFor();
   assert.equal(await A.getByLabel('Row 1 Vendor').inputValue(), 'Scaleway');
   await scan(A, 'table editor');
   // The server snapshot of live edits lands within a few seconds.
   await until(async () => {
     const t = await content(A, ws, sheets['Vendor costs']);
-    return JSON.stringify(t.rows.map((r) => Object.values(r.cells).map(String).sort())) === JSON.stringify([['1800', 'Hetzner'], ['900', 'Scaleway']]);
+    return (
+      JSON.stringify(t.rows.map((r) => Object.values(r.cells).map(String).sort())) ===
+      JSON.stringify([
+        ['1800', 'Hetzner'],
+        ['900', 'Scaleway'],
+      ])
+    );
   }, 'the table rows in the database');
   step('table: typed number column, Alt+Arrow/Alt+Home moved between cells, sorting is announced with aria-sort and saved');
 
@@ -216,7 +240,9 @@ try {
   await A.getByLabel('Column 2 name').fill('Doing');
   await A.getByLabel('Column 2 status').selectOption('in_progress');
   await A.getByRole('button', { name: /^Add task to To do/ }).click();
-  await A.getByLabel(/^Task title/).first().fill('Book the venue');
+  await A.getByLabel(/^Task title/)
+    .first()
+    .fill('Book the venue');
   const bensBefore = await unread(B);
   await A.getByRole('article', { name: 'Task Book the venue' }).getByLabel('Ben').check();
   await A.getByRole('article', { name: 'Task Book the venue' }).getByLabel('Due').fill('2027-02-01');
@@ -229,7 +255,9 @@ try {
     return b.tasks[0]?.columnId === b.columns[1].id && b.tasks[0].dueDate === '2027-02-01';
   }, 'the moved task in the database');
   await until(async () => (await unread(B)) > bensBefore, 'Ben to get the assignment notification');
-  step('task board: a task was assigned to Ben, given a due date and moved to "Doing" with the Status menu (no dragging); Ben was notified');
+  step(
+    'task board: a task was assigned to Ben, given a due date and moved to "Doing" with the Status menu (no dragging); Ben was notified',
+  );
 
   // ---------------------------------------------------------------- diagram: label, connect, move without a pointer, inspect
   current = 'diagram';
@@ -266,7 +294,11 @@ try {
   // ---------------------------------------------------------------- comment and mention -> notification
   current = 'comment and mention';
   await B.goto(`${plan}?comments=1`);
-  const opt = await B.getByLabel('Comment on').locator('option').filter({ hasText: /^Block 2/ }).first().getAttribute('value');
+  const opt = await B.getByLabel('Comment on')
+    .locator('option')
+    .filter({ hasText: /^Block 2/ })
+    .first()
+    .getAttribute('value');
   await B.getByLabel('Comment on').selectOption(opt);
   await B.getByLabel('New comment').fill('Can we raise this? @An');
   await B.getByRole('option', { name: /Ann/ }).click();
@@ -291,7 +323,9 @@ try {
   await saved(A);
   await A.getByRole('button', { name: 'History' }).click();
   await A.getByRole('button', { name: /“Before budget change”/ }).click();
-  await A.getByRole('region', { name: /Preview of revision/ }).getByText(/for Q1/).waitFor();
+  await A.getByRole('region', { name: /Preview of revision/ })
+    .getByText(/for Q1/)
+    .waitFor();
   await scan(A, 'sheet with history panel');
   await A.getByRole('button', { name: 'Restore this version' }).click();
   const restoreDialog = A.getByRole('dialog');
@@ -307,7 +341,11 @@ try {
 
   // ---------------------------------------------------------------- assistant: sourced answer and confirmed task
   current = 'assistant';
-  await until(async () => (await call(A, 'GET', `/workspaces/${ws}/ai/status`)).body.index.staleSheets === 0, 'the AI index to catch up', 20_000);
+  await until(
+    async () => (await call(A, 'GET', `/workspaces/${ws}/ai/status`)).body.index.staleSheets === 0,
+    'the AI index to catch up',
+    20_000,
+  );
   await A.goto(`${WEB}/w/${ws}/assistant`);
   await A.getByLabel('Question').fill('When is the public launch?');
   await A.getByRole('button', { name: 'Ask' }).click();
@@ -316,7 +354,9 @@ try {
   await scan(A, 'assistant answer');
   await A.getByRole('tab', { name: 'Task suggestions' }).click();
   await A.getByRole('button', { name: 'Suggest tasks' }).click();
-  const prop = A.locator('.ai-proposals li').filter({ hasText: /pricing survey/i }).first();
+  const prop = A.locator('.ai-proposals li')
+    .filter({ hasText: /pricing survey/i })
+    .first();
   await prop.waitFor({ timeout: 10_000 });
   const tasksBefore = (await content(A, ws, sheets['Sprint board'])).tasks.length;
   await prop.getByRole('button', { name: 'Create task…' }).click();
@@ -334,7 +374,9 @@ try {
   await A.getByRole('search', { name: 'Search this workspace' }).getByRole('searchbox').fill('pricing survey');
   await A.getByRole('search', { name: 'Search this workspace' }).getByRole('searchbox').press('Enter');
   await A.waitForURL(/\/search\?q=pricing/);
-  await A.getByRole('link', { name: /Meeting notes/ }).first().waitFor({ timeout: 10_000 });
+  await A.getByRole('link', { name: /Meeting notes/ })
+    .first()
+    .waitFor({ timeout: 10_000 });
   await scan(A, 'search results');
   step('workspace search found the note; the query lives in the URL');
 
@@ -345,7 +387,10 @@ try {
   assert.equal(await V.getByRole('button', { name: 'Add paragraph' }).count(), 0);
   assert.equal(await V.getByRole('button', { name: 'Add sheet' }).count(), 0);
   const head = await call(V, 'GET', `/workspaces/${ws}/sheets/${sheets['Launch plan']}/content`);
-  const forged = await call(V, 'PUT', `/workspaces/${ws}/sheets/${sheets['Launch plan']}/content`, { baseVersion: head.body.version, content: head.body.content });
+  const forged = await call(V, 'PUT', `/workspaces/${ws}/sheets/${sheets['Launch plan']}/content`, {
+    baseVersion: head.body.version,
+    content: head.body.content,
+  });
   assert.equal(forged.status, 403);
   await scan(V, 'read-only sheet (viewer)');
   await B.goto(`${WEB}/w/${ws}`);
@@ -353,7 +398,9 @@ try {
   assert.equal(await B.getByRole('button', { name: /permanently/ }).count(), 0);
   const outsider = await call(V, 'GET', `/workspaces/${randomUUID()}`);
   assert.equal(outsider.status, 404);
-  step('Vic (viewer) sees a read-only sheet with no edit controls and a forged save gets 403; Ben (editor) has no permanent delete; unknown workspace is 404');
+  step(
+    'Vic (viewer) sees a read-only sheet with no edit controls and a forged save gets 403; Ben (editor) has no permanent delete; unknown workspace is 404',
+  );
 
   // ---------------------------------------------------------------- product states: offline, not found, keyboard entry
   current = 'product states';
@@ -363,10 +410,16 @@ try {
   await A.getByText('You are offline.').waitFor();
   await A.getByLabel('Note', { exact: true }).press('Control+End');
   await A.keyboard.type(' Offline line.');
-  await A.getByRole('status').filter({ hasText: /Offline|Reconnecting/ }).waitFor({ timeout: 20_000 });
+  await A.getByRole('status')
+    .filter({ hasText: /Offline|Reconnecting/ })
+    .waitFor({ timeout: 20_000 });
   await ann.context.setOffline(false);
   await saved(A);
-  await until(async () => (await content(B, ws, sheets['Meeting notes'])).text.endsWith('Offline line.'), 'the offline edit to reach the server', 20_000);
+  await until(
+    async () => (await content(B, ws, sheets['Meeting notes'])).text.endsWith('Offline line.'),
+    'the offline edit to reach the server',
+    20_000,
+  );
   await A.goto(`${WEB}/w/${ws}/s/${randomUUID()}`);
   await A.getByText('Not found, or you do not have access.').waitFor();
   await A.goto(`${WEB}/no/such/page`);
@@ -377,7 +430,9 @@ try {
   assert.equal(await A.evaluate(() => document.activeElement?.textContent), 'Skip to main content');
   await A.keyboard.press('Enter');
   assert.equal(await A.evaluate(() => document.activeElement?.id), 'main');
-  step('offline: banner shown, an edit typed offline was kept and saved after reconnecting; unknown sheet and unknown page have clear states; skip link works');
+  step(
+    'offline: banner shown, an edit typed offline was kept and saved after reconnecting; unknown sheet and unknown page have clear states; skip link works',
+  );
 
   // ---------------------------------------------------------------- 200% zoom / narrow window reflow
   current = 'zoom';

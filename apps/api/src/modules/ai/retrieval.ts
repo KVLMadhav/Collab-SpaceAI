@@ -117,7 +117,12 @@ export async function hybridSearch(
   }
   if (!ranks.size) return [];
   const ordered = [...ranks.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  const rows = await loadChunks(db, p.workspaceId, p.userId, ordered.map(([id]) => id));
+  const rows = await loadChunks(
+    db,
+    p.workspaceId,
+    p.userId,
+    ordered.map(([id]) => id),
+  );
   const byId = new Map(rows.map((r) => [r.id, r]));
   const perSheet = new Map<string, number>();
   const out: Candidate[] = [];
@@ -136,7 +141,11 @@ export async function hybridSearch(
 /** Load chunks by id with the same authorization filter (used again just before building a response). */
 export async function loadChunks(db: Queryable, workspaceId: string, userId: string, ids: string[]): Promise<ChunkRow[]> {
   if (!ids.length) return [];
-  const { rows } = await db.query<ChunkRow>(`SELECT ${CHUNK_COLUMNS} FROM ${FROM} WHERE ${AUTH_FILTER} AND c.id = ANY($3::uuid[])`, [workspaceId, userId, ids]);
+  const { rows } = await db.query<ChunkRow>(`SELECT ${CHUNK_COLUMNS} FROM ${FROM} WHERE ${AUTH_FILTER} AND c.id = ANY($3::uuid[])`, [
+    workspaceId,
+    userId,
+    ids,
+  ]);
   return rows;
 }
 

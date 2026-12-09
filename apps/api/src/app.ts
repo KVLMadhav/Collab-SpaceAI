@@ -5,12 +5,7 @@ import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
-import {
-  hasZodFastifySchemaValidationErrors,
-  jsonSchemaTransform,
-  serializerCompiler,
-  validatorCompiler,
-} from 'fastify-type-provider-zod';
+import { hasZodFastifySchemaValidationErrors, jsonSchemaTransform, serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import type { Deps } from './types.ts';
 import { AppError } from './lib/errors.ts';
 import { createIdentityService } from './modules/identity/service.ts';
@@ -59,9 +54,7 @@ export const LOG_REDACT_PATHS = [
 export async function buildApp(deps: Deps, logger: FastifyServerOptions['logger'] = true) {
   const app = Fastify({
     logger:
-      logger === false
-        ? false
-        : { level: deps.config.LOG_LEVEL, redact: LOG_REDACT_PATHS, ...(typeof logger === 'object' ? logger : {}) },
+      logger === false ? false : { level: deps.config.LOG_LEVEL, redact: LOG_REDACT_PATHS, ...(typeof logger === 'object' ? logger : {}) },
     // Correlation ID: reuse a well-formed incoming X-Request-Id, otherwise mint one.
     genReqId: (req) => {
       const incoming = req.headers['x-request-id'];
@@ -220,13 +213,22 @@ export async function buildApp(deps: Deps, logger: FastifyServerOptions['logger'
     app.addHook('onReady', async () => indexer.start(c.AI_INDEXER_POLL_MS));
     app.addHook('preClose', async () => indexer.stop());
   }
-  const ai = createAiService(deps.pool, deps.redis, contents, providers.embedder, providers.chat, indexer, {
-    enabled: c.AI_ENABLED,
-    realCallsEnabled: c.AI_REAL_CALLS_ENABLED,
-    timeoutMs: c.AI_TIMEOUT_MS,
-    ratePerMinute: c.AI_RATE_LIMIT_PER_MINUTE,
-    dailyRealCallLimit: c.AI_DAILY_REAL_CALL_LIMIT,
-  }, app.log);
+  const ai = createAiService(
+    deps.pool,
+    deps.redis,
+    contents,
+    providers.embedder,
+    providers.chat,
+    indexer,
+    {
+      enabled: c.AI_ENABLED,
+      realCallsEnabled: c.AI_REAL_CALLS_ENABLED,
+      timeoutMs: c.AI_TIMEOUT_MS,
+      ratePerMinute: c.AI_RATE_LIMIT_PER_MINUTE,
+      dailyRealCallLimit: c.AI_DAILY_REAL_CALL_LIMIT,
+    },
+    app.log,
+  );
   app.decorate('ai', ai);
   await app.register(aiRoutes(ai), { prefix: '/api/v1' });
 

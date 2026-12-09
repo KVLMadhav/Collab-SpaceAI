@@ -67,7 +67,11 @@ await put(ann, ws, plan, {
   schemaVersion: 2,
   blocks: [
     { id: randomUUID(), type: 'heading', level: 1, spans: [{ text: 'Launch plan' }] },
-    { id: randomUUID(), type: 'paragraph', spans: [{ text: 'The public launch is scheduled for ' }, { text: '2027-03-15', marks: ['bold'] }, { text: ' in Lisbon.' }] },
+    {
+      id: randomUUID(),
+      type: 'paragraph',
+      spans: [{ text: 'The public launch is scheduled for ' }, { text: '2027-03-15', marks: ['bold'] }, { text: ' in Lisbon.' }],
+    },
     { id: randomUUID(), type: 'heading', level: 2, spans: [{ text: 'Budget' }] },
     { id: randomUUID(), type: 'paragraph', spans: [{ text: 'The marketing budget is 40000 euros for the first quarter.' }] },
     { id: randomUUID(), type: 'paragraph', spans: [{ text: 'Should we price the team plan at 12 euros or 15 euros per seat?' }] },
@@ -81,7 +85,15 @@ await put(ann, ws, costs, {
   columns: [
     { id: cv, name: 'Vendor', type: 'text' },
     { id: cc, name: 'Monthly cost (EUR)', type: 'number' },
-    { id: cs, name: 'Signed', type: 'select', options: [{ id: yes, label: 'Yes' }, { id: no, label: 'No' }] },
+    {
+      id: cs,
+      name: 'Signed',
+      type: 'select',
+      options: [
+        { id: yes, label: 'Yes' },
+        { id: no, label: 'No' },
+      ],
+    },
   ],
   rows: [
     { id: randomUUID(), cells: { [cv]: 'Hetzner hosting', [cc]: 1800, [cs]: yes } },
@@ -119,5 +131,9 @@ await put(ann, ws, arch, {
   ],
 });
 const notes = await sheet('NOTE', 'Meeting notes');
-await put(ann, ws, notes, { schemaVersion: 2, text: 'Kickoff.\n\nAnn needs to send the pricing survey to the pilot agencies by 2027-01-20.', links: [plan] });
+await put(ann, ws, notes, {
+  schemaVersion: 2,
+  text: 'Kickoff.\n\nAnn needs to send the pricing survey to the pilot agencies by 2027-01-20.',
+  links: [plan],
+});
 console.log(`Seeded "Demo team" (${ws}) with 5 sheets. Sign in as ann@demo.local / "${PASSWORD}".`);

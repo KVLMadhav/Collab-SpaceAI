@@ -16,15 +16,21 @@ export function discussionRoutes(discussion: DiscussionService) {
     const tags = ['comments'];
     const base = '/workspaces/:workspaceId/sheets/:sheetId/threads';
 
-    r.get(base, { schema: { tags, params: sheetParams, querystring: listThreadsQuery, response: { 200: pageOf(threadDto) } } }, async (req) =>
-      discussion.list(actorOf(req), req.params.workspaceId, req.params.sheetId, req.query),
+    r.get(
+      base,
+      { schema: { tags, params: sheetParams, querystring: listThreadsQuery, response: { 200: pageOf(threadDto) } } },
+      async (req) => discussion.list(actorOf(req), req.params.workspaceId, req.params.sheetId, req.query),
     );
 
     // 201 when created; 200 with the same thread when the clientRequestId was already used (retry).
-    r.post(base, { schema: { tags, params: sheetParams, body: createThreadBody, response: { 200: threadDto, 201: threadDto } } }, async (req, reply) => {
-      const res = await discussion.createThread(actorOf(req), req.params.workspaceId, req.params.sheetId, req.body);
-      return reply.code(res.created ? 201 : 200).send(res.thread);
-    });
+    r.post(
+      base,
+      { schema: { tags, params: sheetParams, body: createThreadBody, response: { 200: threadDto, 201: threadDto } } },
+      async (req, reply) => {
+        const res = await discussion.createThread(actorOf(req), req.params.workspaceId, req.params.sheetId, req.body);
+        return reply.code(res.created ? 201 : 200).send(res.thread);
+      },
+    );
 
     r.get(`${base}/:threadId`, { schema: { tags, params: threadParams, response: { 200: threadDto } } }, async (req) =>
       discussion.get(actorOf(req), req.params.workspaceId, req.params.sheetId, req.params.threadId),
@@ -39,8 +45,11 @@ export function discussionRoutes(discussion: DiscussionService) {
       },
     );
 
-    r.patch(`${base}/:threadId/comments/:commentId`, { schema: { tags, params: commentParams, body: editCommentBody, response: { 200: threadDto } } }, async (req) =>
-      discussion.edit(actorOf(req), req.params.workspaceId, req.params.sheetId, req.params.threadId, req.params.commentId, req.body.body),
+    r.patch(
+      `${base}/:threadId/comments/:commentId`,
+      { schema: { tags, params: commentParams, body: editCommentBody, response: { 200: threadDto } } },
+      async (req) =>
+        discussion.edit(actorOf(req), req.params.workspaceId, req.params.sheetId, req.params.threadId, req.params.commentId, req.body.body),
     );
 
     r.delete(`${base}/:threadId/comments/:commentId`, { schema: { tags, params: commentParams } }, async (req, reply) => {
@@ -67,7 +76,13 @@ export function discussionRoutes(discussion: DiscussionService) {
         },
       },
       async (req) => ({
-        items: await discussion.assignmentHistory(actorOf(req), req.params.workspaceId, req.params.sheetId, req.query.taskId, req.query.limit),
+        items: await discussion.assignmentHistory(
+          actorOf(req),
+          req.params.workspaceId,
+          req.params.sheetId,
+          req.query.taskId,
+          req.query.limit,
+        ),
       }),
     );
   };

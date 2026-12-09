@@ -83,7 +83,14 @@ export function chunkSheet(
   const push = (sourceType: AiSourceType, itemId: string | null, label: string, body: string, updated = at) => {
     const text = body.trim();
     if (!text) return;
-    chunks.push({ sourceType, itemId, ordinal: chunks.filter((c) => c.sourceType === sourceType).length, label: clip(oneLine(label), 300), body: clip(text, 2000), itemUpdatedAt: updated });
+    chunks.push({
+      sourceType,
+      itemId,
+      ordinal: chunks.filter((c) => c.sourceType === sourceType).length,
+      label: clip(oneLine(label), 300),
+      body: clip(text, 2000),
+      itemUpdatedAt: updated,
+    });
   };
 
   switch (sheet.type) {
@@ -93,11 +100,13 @@ export function chunkSheet(
       const sections: Array<{ heading: string; pieces: Array<{ id: string; text: string }> }> = [];
       for (const b of blocks) {
         const text = 'spans' in b ? b.spans.map((s) => s.text).join('') : b.type === 'code' ? b.text : '';
-        if (b.type === 'heading' || sections.length === 0) sections.push({ heading: b.type === 'heading' ? oneLine(text) : '', pieces: [] });
+        if (b.type === 'heading' || sections.length === 0)
+          sections.push({ heading: b.type === 'heading' ? oneLine(text) : '', pieces: [] });
         sections[sections.length - 1]!.pieces.push({ id: b.id, text });
       }
       for (const s of sections) {
-        for (const part of pack(s.pieces)) push('rich_text_section', part.id, s.heading ? `Section “${clip(s.heading, 80)}”` : 'Text', part.text);
+        for (const part of pack(s.pieces))
+          push('rich_text_section', part.id, s.heading ? `Section “${clip(s.heading, 80)}”` : 'Text', part.text);
       }
       break;
     }
@@ -126,7 +135,9 @@ export function chunkSheet(
         const lines = [
           `Task: ${task.title}.`,
           `Status: ${status} (column ${col?.name ?? 'unknown'}).`,
-          task.assigneeIds.length ? `Assigned to: ${task.assigneeIds.map((u) => names.get(u) ?? 'a former member').join(', ')}.` : 'Unassigned.',
+          task.assigneeIds.length
+            ? `Assigned to: ${task.assigneeIds.map((u) => names.get(u) ?? 'a former member').join(', ')}.`
+            : 'Unassigned.',
           task.dueDate ? `Due: ${task.dueDate}.` : 'No due date.',
           labels.length ? `Labels: ${labels.join(', ')}.` : '',
           task.description,
@@ -165,7 +176,13 @@ export function chunkSheet(
       `Comment thread on ${th.anchorLabel}${th.anchorQuote ? ` (“${clip(oneLine(th.anchorQuote), 120)}”)` : ''}. Status: ${th.resolved ? 'resolved' : 'open'}.`,
       ...visible.map((c) => `${c.authorName}: ${oneLine(c.body)}`),
     ];
-    push('comment_thread', th.id, `Comments on ${clip(th.anchorLabel, 80)}${th.resolved ? ' (resolved)' : ' (open)'}`, lines.join('\n'), th.updatedAt);
+    push(
+      'comment_thread',
+      th.id,
+      `Comments on ${clip(th.anchorLabel, 80)}${th.resolved ? ' (resolved)' : ' (open)'}`,
+      lines.join('\n'),
+      th.updatedAt,
+    );
   }
   return chunks.slice(0, MAX_CHUNKS_PER_SHEET);
 }

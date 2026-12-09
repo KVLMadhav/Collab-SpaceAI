@@ -39,7 +39,8 @@ export function swap<T>(list: readonly T[], i: number, j: number): T[] {
   return next;
 }
 
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
  * Modal dialog behaviour shared by every dialog: focus moves into the dialog (to `initial`, or the
@@ -85,12 +86,26 @@ export function useDialogFocus(ref: RefObject<HTMLElement | null>, onEscape: () 
 }
 
 /** Modal dialog frame: backdrop, role, label, focus trap and focus return. */
-export function Dialog(props: { titleId: string; onClose: () => void; children: ReactNode; initialFocus?: RefObject<HTMLElement | null>; describedBy?: string }) {
+export function Dialog(props: {
+  titleId: string;
+  onClose: () => void;
+  children: ReactNode;
+  initialFocus?: RefObject<HTMLElement | null>;
+  describedBy?: string;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   useDialogFocus(ref, props.onClose, props.initialFocus);
   return (
     <div className="dialog-backdrop">
-      <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={props.titleId} aria-describedby={props.describedBy} className="dialog" tabIndex={-1}>
+      <div
+        ref={ref}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={props.titleId}
+        aria-describedby={props.describedBy}
+        className="dialog"
+        tabIndex={-1}
+      >
         {props.children}
       </div>
     </div>
@@ -157,7 +172,13 @@ export function PromptDialog(props: {
         <h2 id="prompt-title">{props.title}</h2>
         <label>
           {props.label}
-          <input ref={inputRef} value={value} aria-invalid={!!error} aria-describedby={error ? 'prompt-error' : undefined} onChange={(e) => setValue(e.target.value)} />
+          <input
+            ref={inputRef}
+            value={value}
+            aria-invalid={!!error}
+            aria-describedby={error ? 'prompt-error' : undefined}
+            onChange={(e) => setValue(e.target.value)}
+          />
         </label>
         {error && (
           <p id="prompt-error" className="field-error" role="alert">

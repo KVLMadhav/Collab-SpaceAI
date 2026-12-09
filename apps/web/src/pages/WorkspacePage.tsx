@@ -103,13 +103,22 @@ export function WorkspacePage() {
             >
               <label className="inline">
                 <span className="sr-only">Search this workspace</span>
-                <input type="search" placeholder="Search sheets and comments" maxLength={200} value={query} onChange={(e) => setQuery(e.target.value)} />
+                <input
+                  type="search"
+                  placeholder="Search sheets and comments"
+                  maxLength={200}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
               </label>
               <button type="submit">Search</button>
             </form>
             <p className="meta">
-              Your role: {role} · <Link to={`/w/${workspaceId}/members`}>{ws.data.memberCount} {ws.data.memberCount === 1 ? 'member' : 'members'}</Link> ·{' '}
-              <NavLink to={`/w/${workspaceId}/assistant`}>Assistant</NavLink>
+              Your role: {role} ·{' '}
+              <Link to={`/w/${workspaceId}/members`}>
+                {ws.data.memberCount} {ws.data.memberCount === 1 ? 'member' : 'members'}
+              </Link>{' '}
+              · <NavLink to={`/w/${workspaceId}/assistant`}>Assistant</NavLink>
             </p>
           </header>
           <div className="tabs" role="group" aria-label="Sheet status">
@@ -127,7 +136,9 @@ export function WorkspacePage() {
           {sheets.loading && <Status kind="loading">Loading sheets…</Status>}
           {sheets.error !== null && <ErrorState error={sheets.error} onRetry={() => void sheets.reload()} />}
           {!sheets.loading && sheets.error === null && items.length === 0 && (
-            <Status kind="empty">{needle ? 'No sheet title matches the filter.' : showArchived ? 'No archived sheets.' : 'No sheets yet.'}</Status>
+            <Status kind="empty">
+              {needle ? 'No sheet title matches the filter.' : showArchived ? 'No archived sheets.' : 'No sheets yet.'}
+            </Status>
           )}
           <ol className="sheet-list">
             {items.map((s, i) => (
@@ -141,7 +152,11 @@ export function WorkspacePage() {
                   <span className="actions">
                     {s.status === 'ACTIVE' ? (
                       <>
-                        <button aria-label={`Move ${s.title} up`} disabled={!canReorder || i === 0} onClick={() => act(() => client.moveSheet(workspaceId, s.id, i - 1))}>
+                        <button
+                          aria-label={`Move ${s.title} up`}
+                          disabled={!canReorder || i === 0}
+                          onClick={() => act(() => client.moveSheet(workspaceId, s.id, i - 1))}
+                        >
                           ↑
                         </button>
                         <button
@@ -294,7 +309,9 @@ function OnlineNow({ workspaceId, sheets }: { workspaceId: string; sheets: Sheet
         {items.map((p) => (
           <li key={p.userId}>
             <span className="peer-dot" style={{ background: p.color }} aria-hidden="true" /> {p.displayName}
-            {p.sheetIds.length > 0 && <span className="meta"> · {p.sheetIds.map((id) => sheets.find((s) => s.id === id)?.title ?? 'a sheet').join(', ')}</span>}
+            {p.sheetIds.length > 0 && (
+              <span className="meta"> · {p.sheetIds.map((id) => sheets.find((s) => s.id === id)?.title ?? 'a sheet').join(', ')}</span>
+            )}
           </li>
         ))}
       </ul>

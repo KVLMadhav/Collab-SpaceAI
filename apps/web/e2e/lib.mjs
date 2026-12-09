@@ -18,7 +18,15 @@ export async function startApi(extraEnv = {}) {
   if (process.env.E2E_EXTERNAL_API !== '1') {
     child = spawn('node', ['--import', 'tsx', 'src/server.ts'], {
       cwd: 'apps/api',
-      env: { ...process.env, LOG_LEVEL: 'warn', RATE_LIMIT_MAX: '5000', AI_CHAT_PROVIDER: 'fake', AI_EMBEDDING_PROVIDER: 'fake', AI_INDEXER_POLL_MS: '250', ...extraEnv },
+      env: {
+        ...process.env,
+        LOG_LEVEL: 'warn',
+        RATE_LIMIT_MAX: '5000',
+        AI_CHAT_PROVIDER: 'fake',
+        AI_EMBEDDING_PROVIDER: 'fake',
+        AI_INDEXER_POLL_MS: '250',
+        ...extraEnv,
+      },
       stdio: ['ignore', 'inherit', 'inherit'],
     });
   }
@@ -67,7 +75,11 @@ export async function newUser(browser, name, { viewport = { width: 1366, height:
 export const call = (page, method, path, body) =>
   page.evaluate(
     async ([m, p, b]) => {
-      const r = await fetch(`/api/v1${p}`, { method: m, headers: b ? { 'content-type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined });
+      const r = await fetch(`/api/v1${p}`, {
+        method: m,
+        headers: b ? { 'content-type': 'application/json' } : {},
+        body: b ? JSON.stringify(b) : undefined,
+      });
       return { status: r.status, body: r.status === 204 ? null : await r.json().catch(() => null) };
     },
     [method, path, body],
@@ -84,7 +96,13 @@ export async function axe(page, { exclude = [] } = {}) {
       runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] },
       resultTypes: ['violations'],
     });
-    return res.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.slice(0, 4).map((n) => n.target.join(' ')), count: v.nodes.length }));
+    return res.violations.map((v) => ({
+      id: v.id,
+      impact: v.impact,
+      help: v.help,
+      nodes: v.nodes.slice(0, 4).map((n) => n.target.join(' ')),
+      count: v.nodes.length,
+    }));
   }, exclude);
 }
 

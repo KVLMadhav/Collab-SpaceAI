@@ -1,6 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type pg from 'pg';
-import { CONTENT_SCHEMA_VERSION, SHEET_CONTENT_REGISTRY, collectSheetRefs, parseSheetContent, upgradeSheetContent, type SheetType } from '@collab/shared';
+import {
+  CONTENT_SCHEMA_VERSION,
+  SHEET_CONTENT_REGISTRY,
+  collectSheetRefs,
+  parseSheetContent,
+  upgradeSheetContent,
+  type SheetType,
+} from '@collab/shared';
 import { withTransaction } from '../../db/pool.ts';
 import { conflict } from '../../lib/errors.ts';
 import { decodeCursor, encodeCursor } from '../../lib/pagination.ts';
@@ -59,7 +66,15 @@ export function createSheetService(pool: pg.Pool) {
   }
 
   /** Insert sheet metadata, head content (version 1) and revision 1 in the caller's transaction. */
-  async function insertSheet(client: pg.PoolClient, actor: Actor, workspaceId: string, type: SheetType, title: string, content: unknown, reason: 'created' | 'duplicate') {
+  async function insertSheet(
+    client: pg.PoolClient,
+    actor: Actor,
+    workspaceId: string,
+    type: SheetType,
+    title: string,
+    content: unknown,
+    reason: 'created' | 'duplicate',
+  ) {
     const sheetId = randomUUID();
     await client.query(
       `INSERT INTO sheets (id, workspace_id, type, title, position, created_by, last_edited_by)
@@ -71,7 +86,14 @@ export function createSheetService(pool: pg.Pool) {
        VALUES ($1, $2, 1, $3, $4, $5)`,
       [sheetId, workspaceId, CONTENT_SCHEMA_VERSION, JSON.stringify(content), actor.userId],
     );
-    await insertRevision(client, { sheetId, content, schemaVersion: CONTENT_SCHEMA_VERSION, createdBy: actor.userId, reason, contentVersion: 1 });
+    await insertRevision(client, {
+      sheetId,
+      content,
+      schemaVersion: CONTENT_SCHEMA_VERSION,
+      createdBy: actor.userId,
+      reason,
+      contentVersion: 1,
+    });
     return sheetId;
   }
 
@@ -199,7 +221,11 @@ export function createSheetService(pool: pg.Pool) {
         if (sheet.status !== 'ARCHIVED') throw conflict('SHEET_NOT_ARCHIVED', 'Archive the sheet before deleting it permanently');
         const { rows } = await client.query<{ n: string }>('SELECT count(*) AS n FROM sheet_versions WHERE sheet_id = $1', [sheetId]);
         await client.query('DELETE FROM sheets WHERE workspace_id = $1 AND id = $2', [workspaceId, sheetId]);
-        await audit(client, actor, workspaceId, 'sheet.deleted', sheetId, { title: sheet.title, type: sheet.type, revisionCount: Number(rows[0]!.n) });
+        await audit(client, actor, workspaceId, 'sheet.deleted', sheetId, {
+          title: sheet.title,
+          type: sheet.type,
+          revisionCount: Number(rows[0]!.n),
+        });
       });
     },
   };

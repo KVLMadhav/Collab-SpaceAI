@@ -14,7 +14,12 @@ import { RichTextView } from '../ContentView.tsx';
 import { CollabTextarea } from '../../collab/CollabText.tsx';
 import { FORMATS, formatForKey, toggleFormat, type TextEdit } from '../format.ts';
 
-const shortcut = (e: { key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean }, text: string, start: number, end: number): TextEdit | null => {
+const shortcut = (
+  e: { key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean },
+  text: string,
+  start: number,
+  end: number,
+): TextEdit | null => {
   const f = formatForKey(e);
   return f ? toggleFormat(text, start, end, f) : null;
 };
@@ -139,8 +144,8 @@ export function RichTextEditor({ content, onChange, ctx, collab }: EditorProps<R
   return (
     <div className="editor rich-text-editor">
       <p className="meta" id="format-help">
-        Select text and use the buttons or Ctrl/Cmd+B bold, +I italic, +U underline, +Shift+X strikethrough, +E code. Shorthand also works: **bold**, *italic*, __underline__,
-        ~~strike~~, `code`, [text](https://link).
+        Select text and use the buttons or Ctrl/Cmd+B bold, +I italic, +U underline, +Shift+X strikethrough, +E code. Shorthand also works:
+        **bold**, *italic*, __underline__, ~~strike~~, `code`, [text](https://link).
       </p>
       <div className="toolbar" role="toolbar" aria-label="Text formatting">
         {FORMATS.map((f) => (
@@ -162,7 +167,11 @@ export function RichTextEditor({ content, onChange, ctx, collab }: EditorProps<R
         {blocks.map((b, i) => (
           <li key={b.id} data-item-id={b.id} className="block-row">
             <div className="block-tools">
-              <select aria-label={`Block ${i + 1} type`} value={b.type} onChange={(e) => update(i, convert(b, e.target.value as RichTextBlockType))}>
+              <select
+                aria-label={`Block ${i + 1} type`}
+                value={b.type}
+                onChange={(e) => update(i, convert(b, e.target.value as RichTextBlockType))}
+              >
                 {RICH_TEXT_BLOCK_TYPES.map((t) => (
                   <option key={t} value={t}>
                     {BLOCK_LABEL[t]}
@@ -170,7 +179,11 @@ export function RichTextEditor({ content, onChange, ctx, collab }: EditorProps<R
                 ))}
               </select>
               {b.type === 'heading' && (
-                <select aria-label={`Block ${i + 1} heading level`} value={b.level} onChange={(e) => update(i, { ...b, level: Number(e.target.value) as 1 | 2 | 3 })}>
+                <select
+                  aria-label={`Block ${i + 1} heading level`}
+                  value={b.level}
+                  onChange={(e) => update(i, { ...b, level: Number(e.target.value) as 1 | 2 | 3 })}
+                >
                   <option value={1}>H1</option>
                   <option value={2}>H2</option>
                   <option value={3}>H3</option>
@@ -178,13 +191,35 @@ export function RichTextEditor({ content, onChange, ctx, collab }: EditorProps<R
               )}
               {(b.type === 'bulleted_list_item' || b.type === 'numbered_list_item') && (
                 <>
-                  <button aria-label={`Outdent block ${i + 1}`} disabled={b.indent === 0} onClick={() => update(i, { ...b, indent: b.indent - 1 })}>⇤</button>
-                  <button aria-label={`Indent block ${i + 1}`} disabled={b.indent === 5} onClick={() => update(i, { ...b, indent: b.indent + 1 })}>⇥</button>
+                  <button
+                    aria-label={`Outdent block ${i + 1}`}
+                    disabled={b.indent === 0}
+                    onClick={() => update(i, { ...b, indent: b.indent - 1 })}
+                  >
+                    ⇤
+                  </button>
+                  <button
+                    aria-label={`Indent block ${i + 1}`}
+                    disabled={b.indent === 5}
+                    onClick={() => update(i, { ...b, indent: b.indent + 1 })}
+                  >
+                    ⇥
+                  </button>
                 </>
               )}
-              <button aria-label={`Move block ${i + 1} up`} disabled={i === 0} onClick={() => set(swap(blocks, i, i - 1))}>↑</button>
-              <button aria-label={`Move block ${i + 1} down`} disabled={i === blocks.length - 1} onClick={() => set(swap(blocks, i, i + 1))}>↓</button>
-              <button aria-label={`Delete block ${i + 1}`} onClick={() => set(blocks.filter((_, j) => j !== i))}>✕</button>
+              <button aria-label={`Move block ${i + 1} up`} disabled={i === 0} onClick={() => set(swap(blocks, i, i - 1))}>
+                ↑
+              </button>
+              <button
+                aria-label={`Move block ${i + 1} down`}
+                disabled={i === blocks.length - 1}
+                onClick={() => set(swap(blocks, i, i + 1))}
+              >
+                ↓
+              </button>
+              <button aria-label={`Delete block ${i + 1}`} onClick={() => set(blocks.filter((_, j) => j !== i))}>
+                ✕
+              </button>
             </div>
             {'spans' in b &&
               (collab ? (
@@ -200,15 +235,37 @@ export function RichTextEditor({ content, onChange, ctx, collab }: EditorProps<R
                   onFocus={() => setFocused(b.id)}
                 />
               ) : (
-                <SpanInput label={`Block ${i + 1} text`} spans={b.spans} editRef={editRef} onFocus={() => setFocused(b.id)} onChange={(spans) => update(i, { ...b, spans })} />
+                <SpanInput
+                  label={`Block ${i + 1} text`}
+                  spans={b.spans}
+                  editRef={editRef}
+                  onFocus={() => setFocused(b.id)}
+                  onChange={(spans) => update(i, { ...b, spans })}
+                />
               ))}
             {b.type === 'code' && (
               <>
-                <input aria-label={`Block ${i + 1} language`} placeholder="language" value={b.language} onChange={(e) => update(i, { ...b, language: e.target.value.replace(/[^A-Za-z0-9+#._-]/g, '').slice(0, 40) })} />
+                <input
+                  aria-label={`Block ${i + 1} language`}
+                  placeholder="language"
+                  value={b.language}
+                  onChange={(e) => update(i, { ...b, language: e.target.value.replace(/[^A-Za-z0-9+#._-]/g, '').slice(0, 40) })}
+                />
                 {collab ? (
-                  <CollabTextarea aria-label={`Block ${i + 1} code`} className="code" path={{ collection: 'blocks', itemId: b.id, field: 'text' }} value={b.text} binding={collab} />
+                  <CollabTextarea
+                    aria-label={`Block ${i + 1} code`}
+                    className="code"
+                    path={{ collection: 'blocks', itemId: b.id, field: 'text' }}
+                    value={b.text}
+                    binding={collab}
+                  />
                 ) : (
-                  <textarea aria-label={`Block ${i + 1} code`} className="code" value={b.text} onChange={(e) => update(i, { ...b, text: e.target.value })} />
+                  <textarea
+                    aria-label={`Block ${i + 1} code`}
+                    className="code"
+                    value={b.text}
+                    onChange={(e) => update(i, { ...b, text: e.target.value })}
+                  />
                 )}
               </>
             )}

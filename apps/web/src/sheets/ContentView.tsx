@@ -53,10 +53,18 @@ function Block({ block, ctx }: { block: RichTextBlock; ctx: SheetContext }) {
   switch (block.type) {
     case 'heading': {
       const H = `h${block.level + 1}` as 'h2' | 'h3' | 'h4';
-      return <H data-item-id={block.id}><Spans spans={block.spans} ctx={ctx} /></H>;
+      return (
+        <H data-item-id={block.id}>
+          <Spans spans={block.spans} ctx={ctx} />
+        </H>
+      );
     }
     case 'paragraph':
-      return <p data-item-id={block.id}><Spans spans={block.spans} ctx={ctx} /></p>;
+      return (
+        <p data-item-id={block.id}>
+          <Spans spans={block.spans} ctx={ctx} />
+        </p>
+      );
     case 'bulleted_list_item':
     case 'numbered_list_item':
       return (
@@ -66,7 +74,11 @@ function Block({ block, ctx }: { block: RichTextBlock; ctx: SheetContext }) {
         </div>
       );
     case 'quote':
-      return <blockquote data-item-id={block.id}><Spans spans={block.spans} ctx={ctx} /></blockquote>;
+      return (
+        <blockquote data-item-id={block.id}>
+          <Spans spans={block.spans} ctx={ctx} />
+        </blockquote>
+      );
     case 'code':
       return (
         <pre data-item-id={block.id} aria-label={block.language ? `${block.language} code` : 'code'}>
@@ -80,7 +92,13 @@ function Block({ block, ctx }: { block: RichTextBlock; ctx: SheetContext }) {
 
 export function RichTextView({ content, ctx }: { content: RichTextContent; ctx: SheetContext }) {
   if (content.blocks.length === 0) return <p className="meta">This document is empty.</p>;
-  return <div className="rich-text">{content.blocks.map((b) => <Block key={b.id} block={b} ctx={ctx} />)}</div>;
+  return (
+    <div className="rich-text">
+      {content.blocks.map((b) => (
+        <Block key={b.id} block={b} ctx={ctx} />
+      ))}
+    </div>
+  );
 }
 
 export function cellText(col: TableColumn, v: CellValue | undefined): string {
@@ -95,12 +113,20 @@ export function TableView({ content }: { content: TableContent }) {
   return (
     <table className="data-table">
       <thead>
-        <tr>{content.columns.map((c) => <th key={c.id} scope="col">{c.name}</th>)}</tr>
+        <tr>
+          {content.columns.map((c) => (
+            <th key={c.id} scope="col">
+              {c.name}
+            </th>
+          ))}
+        </tr>
       </thead>
       <tbody>
         {sortedRows(content).map((r) => (
           <tr key={r.id} data-item-id={r.id}>
-            {content.columns.map((c) => <td key={c.id}>{cellText(c, r.cells[c.id])}</td>)}
+            {content.columns.map((c) => (
+              <td key={c.id}>{cellText(c, r.cells[c.id])}</td>
+            ))}
           </tr>
         ))}
       </tbody>
@@ -131,7 +157,11 @@ export function TaskBoardView({ content, ctx }: { content: TaskBoardContent; ctx
                 </div>
                 {t.labelIds.map((l) => {
                   const label = content.labels.find((x) => x.id === l);
-                  return label ? <span key={l} className="label" style={{ borderColor: label.color }}>{label.name}</span> : null;
+                  return label ? (
+                    <span key={l} className="label" style={{ borderColor: label.color }}>
+                      {label.name}
+                    </span>
+                  ) : null;
                 })}
                 {t.description && <p>{t.description}</p>}
               </article>
@@ -167,7 +197,11 @@ export function DiagramCanvas({ content }: { content: DiagramContent }) {
         return (
           <g key={e.id} data-item-id={e.id}>
             <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#444" markerEnd={e.type === 'arrow' ? 'url(#arrow)' : undefined} />
-            {e.label && <text x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - 4} textAnchor="middle" fontSize="12">{e.label}</text>}
+            {e.label && (
+              <text x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - 4} textAnchor="middle" fontSize="12">
+                {e.label}
+              </text>
+            )}
           </g>
         );
       })}
@@ -182,7 +216,15 @@ export function DiagramCanvas({ content }: { content: DiagramContent }) {
               stroke="#474"
             />
           ) : n.type === 'text' ? null : (
-            <rect x={n.x} y={n.y} width={n.width} height={n.height} rx={n.type === 'sticky' ? 2 : 6} fill={n.type === 'sticky' ? '#ffd' : '#fff'} stroke="#444" />
+            <rect
+              x={n.x}
+              y={n.y}
+              width={n.width}
+              height={n.height}
+              rx={n.type === 'sticky' ? 2 : 6}
+              fill={n.type === 'sticky' ? '#ffd' : '#fff'}
+              stroke="#444"
+            />
           )}
           <text x={n.x + n.width / 2} y={n.y + n.height / 2 + 4} textAnchor="middle" fontSize="13">
             {n.label}
@@ -207,7 +249,15 @@ export function LinkedSheetList({ ids, ctx }: { ids: string[]; ctx: SheetContext
     <ul aria-label="Linked sheets">
       {ids.map((id) => {
         const s = ctx.sheets.find((x) => x.id === id);
-        return <li key={id}>{s ? <Link to={`/w/${ctx.workspaceId}/s/${id}`}>{s.title}</Link> : <span className="missing-link">Deleted or unavailable sheet</span>}</li>;
+        return (
+          <li key={id}>
+            {s ? (
+              <Link to={`/w/${ctx.workspaceId}/s/${id}`}>{s.title}</Link>
+            ) : (
+              <span className="missing-link">Deleted or unavailable sheet</span>
+            )}
+          </li>
+        );
       })}
     </ul>
   );

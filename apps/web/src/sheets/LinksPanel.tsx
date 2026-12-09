@@ -18,7 +18,11 @@ export function LinksPanel({ ctx, refreshKey }: { ctx: SheetContext; refreshKey:
         <ul>
           {items.map((s) => (
             <li key={s.id}>
-              <Link to={`/w/${ctx.workspaceId}/s/${s.id}`}>{s.title}</Link> <span className="meta">{TYPE_LABEL[s.type]}{s.status === 'ARCHIVED' ? ' · archived' : ''}</span>
+              <Link to={`/w/${ctx.workspaceId}/s/${s.id}`}>{s.title}</Link>{' '}
+              <span className="meta">
+                {TYPE_LABEL[s.type]}
+                {s.status === 'ARCHIVED' ? ' · archived' : ''}
+              </span>
             </li>
           ))}
         </ul>

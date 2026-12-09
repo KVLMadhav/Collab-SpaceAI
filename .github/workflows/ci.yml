@@ -14,14 +14,13 @@ concurrency:
 
 env:
   # Test-only values. Real secrets are never needed: the AI uses the fake providers.
-  NODE_ENV: test
   DATABASE_URL: postgres://collab:collab_local_dev@localhost:5432/collab_space
   TEST_DATABASE_URL: postgres://collab:collab_local_dev@localhost:5432/collab_space_test
   REDIS_URL: redis://localhost:6379
   TEST_REDIS_URL: redis://localhost:6379/15
   AI_CHAT_PROVIDER: fake
   AI_EMBEDDING_PROVIDER: fake
-  AI_REAL_CALLS_ENABLED: "false"
+  AI_REAL_CALLS_ENABLED: 'false'
 
 jobs:
   static:
@@ -46,12 +45,12 @@ jobs:
       postgres:
         image: postgres:16
         env: { POSTGRES_USER: collab, POSTGRES_PASSWORD: collab_local_dev, POSTGRES_DB: collab_space }
-        ports: ["5432:5432"]
+        ports: ['5432:5432']
         options: >-
           --health-cmd "pg_isready -U collab" --health-interval 5s --health-timeout 5s --health-retries 10
       redis:
         image: redis:7
-        ports: ["6379:6379"]
+        ports: ['6379:6379']
         options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
@@ -61,7 +60,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Create the test database
         run: PGPASSWORD=collab_local_dev psql -h localhost -U collab -d collab_space -c "CREATE DATABASE collab_space_test"
-      - name: Migrate (twice: the second run must be a no-op)
+      - name: 'Migrate twice (the second run must be a no-op)'
         run: |
           export JWT_SECRET="$(openssl rand -hex 32)"
           pnpm db:migrate
@@ -88,19 +87,19 @@ jobs:
       postgres:
         image: postgres:16
         env: { POSTGRES_USER: collab, POSTGRES_PASSWORD: collab_local_dev, POSTGRES_DB: collab_space }
-        ports: ["5432:5432"]
+        ports: ['5432:5432']
         options: >-
           --health-cmd "pg_isready -U collab" --health-interval 5s --health-timeout 5s --health-retries 10
       redis:
         image: redis:7
-        ports: ["6379:6379"]
+        ports: ['6379:6379']
         options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       NODE_ENV: development
       CHROME_PATH: /usr/bin/google-chrome
       E2E_ARTIFACTS: ${{ github.workspace }}/e2e-artifacts
       WEB_ORIGIN: http://localhost:5173
-      COOKIE_SECURE: "false"
+      COOKIE_SECURE: 'false'
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

@@ -49,7 +49,9 @@ describe('inline formatting', () => {
 
 describe('error states', () => {
   it('explains rate limits with the server wait time, and keeps the input on recoverable errors', () => {
-    expect(errorMessage(new ApiError(429, 'RATE_LIMITED', 'x', undefined, 12))).toBe('Too many requests. Please wait 12 seconds and try again.');
+    expect(errorMessage(new ApiError(429, 'RATE_LIMITED', 'x', undefined, 12))).toBe(
+      'Too many requests. Please wait 12 seconds and try again.',
+    );
     expect(errorMessage(new ApiError(429, 'RATE_LIMITED', 'x'))).toMatch(/wait a moment/);
     expect(errorMessage(new ApiError(409, 'STALE_VERSION', 'x'))).toMatch(/Your input is kept/);
     expect(errorMessage(new ApiError(0, 'NETWORK_ERROR', 'x'))).toMatch(/Cannot reach the server.*input is kept/);
@@ -91,7 +93,17 @@ describe('dialogs', () => {
   });
   it('prompt dialog validates before submitting and submits once', async () => {
     const onSubmit = vi.fn(async () => {});
-    render(<PromptDialog title="Rename" label="New title" initial="Old" submitLabel="Save" validate={(v) => (v.trim() ? null : 'Required')} onSubmit={onSubmit} onCancel={() => {}} />);
+    render(
+      <PromptDialog
+        title="Rename"
+        label="New title"
+        initial="Old"
+        submitLabel="Save"
+        validate={(v) => (v.trim() ? null : 'Required')}
+        onSubmit={onSubmit}
+        onCancel={() => {}}
+      />,
+    );
     const input = screen.getByLabelText('New title');
     expect(input).toHaveFocus();
     await userEvent.clear(input);

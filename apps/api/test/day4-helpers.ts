@@ -31,7 +31,9 @@ export async function setupTeam(app: FastifyInstance, tag: string) {
   }
   const outsider = await mk('outsider');
   const otherWs = (await outsider.client.req('POST', '/api/v1/workspaces', { name: 'elsewhere' })).json().id as string;
-  const otherSheet = (await outsider.client.req('POST', `/api/v1/workspaces/${otherWs}/sheets`, { type: 'RICH_TEXT', title: 'secret' })).json().id as string;
+  const otherSheet = (
+    await outsider.client.req('POST', `/api/v1/workspaces/${otherWs}/sheets`, { type: 'RICH_TEXT', title: 'secret' })
+  ).json().id as string;
   return { owner, ws, ...people, outsider, otherWs, otherSheet };
 }
 
@@ -55,7 +57,10 @@ export function richText(blocks: Array<{ id?: string; text: string }>) {
   return { schemaVersion: 2, blocks: blocks.map((b) => ({ id: b.id ?? uuid(), type: 'paragraph', spans: [{ text: b.text }] })) };
 }
 
-export function board(tasks: Array<{ id: string; title: string; assigneeIds: string[] }>, columnId = '00000000-0000-4000-8000-000000000001') {
+export function board(
+  tasks: Array<{ id: string; title: string; assigneeIds: string[] }>,
+  columnId = '00000000-0000-4000-8000-000000000001',
+) {
   return {
     schemaVersion: 2,
     columns: [{ id: columnId, name: 'To do', category: 'todo' }],

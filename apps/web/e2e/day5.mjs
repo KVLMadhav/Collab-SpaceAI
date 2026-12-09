@@ -23,7 +23,14 @@ let api = null;
 async function startApi() {
   api = spawn('node', ['--import', 'tsx', 'src/server.ts'], {
     cwd: 'apps/api',
-    env: { ...process.env, LOG_LEVEL: 'warn', RATE_LIMIT_MAX: '5000', AI_CHAT_PROVIDER: 'fake', AI_EMBEDDING_PROVIDER: 'fake', AI_INDEXER_POLL_MS: '250' },
+    env: {
+      ...process.env,
+      LOG_LEVEL: 'warn',
+      RATE_LIMIT_MAX: '5000',
+      AI_CHAT_PROVIDER: 'fake',
+      AI_EMBEDDING_PROVIDER: 'fake',
+      AI_INDEXER_POLL_MS: '250',
+    },
     stdio: ['ignore', 'inherit', 'inherit'],
   });
   for (let i = 0; i < 100; i++) {
@@ -63,7 +70,11 @@ async function newUser(name) {
 const call = (page, method, path, body) =>
   page.evaluate(
     async ([m, p, b]) => {
-      const r = await fetch(`/api/v1${p}`, { method: m, headers: b ? { 'content-type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined });
+      const r = await fetch(`/api/v1${p}`, {
+        method: m,
+        headers: b ? { 'content-type': 'application/json' } : {},
+        body: b ? JSON.stringify(b) : undefined,
+      });
       return { status: r.status, body: r.status === 204 ? null : await r.json() };
     },
     [method, path, body],
@@ -102,7 +113,11 @@ try {
   const col = randomUUID();
   await put(A, ws, board, { schemaVersion: 2, columns: [{ id: col, name: 'To do', category: 'todo' }], labels: [], tasks: [] });
   const note = (await call(A, 'POST', `/workspaces/${ws}/sheets`, { type: 'NOTE', title: 'Meeting notes' })).body.id;
-  await put(A, ws, note, { schemaVersion: 2, text: 'Kickoff.\n\nAnn needs to send the pricing survey to the pilot agencies by 2027-01-20.', links: [] });
+  await put(A, ws, note, {
+    schemaVersion: 2,
+    text: 'Kickoff.\n\nAnn needs to send the pricing survey to the pilot agencies by 2027-01-20.',
+    links: [],
+  });
   for (let i = 0; i < 100; i++) {
     const s = (await call(A, 'GET', `/workspaces/${ws}/ai/status`)).body;
     if (s.index.staleSheets === 0 && s.index.indexedSheets === 3) break;
@@ -110,7 +125,9 @@ try {
   }
   const status = (await call(A, 'GET', `/workspaces/${ws}/ai/status`)).body;
   assert.equal(status.index.staleSheets, 0);
-  step(`the background indexer picked up all 3 sheets after their saves (${status.index.chunks} chunks, ${status.embeddingModel}, provider ${status.provider})`);
+  step(
+    `the background indexer picked up all 3 sheets after their saves (${status.index.chunks} chunks, ${status.embeddingModel}, provider ${status.provider})`,
+  );
 
   // 1. Ask a question in the Assistant page; the answer cites the plan; the source link opens the item.
   await A.getByRole('link', { name: 'Assistant' }).click();
@@ -127,7 +144,9 @@ try {
   await target.waitFor({ timeout: 10_000 });
   assert.equal(await target.evaluate((el) => getComputedStyle(el).outlineStyle), 'solid');
   await A.screenshot({ path: `${SHOTS}/1b-source-opened.png` });
-  step('Ann asked "When is the public launch?"; the answer quoted 2027-03-15 with a [S1] link; clicking it opened the plan with the cited section highlighted');
+  step(
+    'Ann asked "When is the public launch?"; the answer quoted 2027-03-15 with a [S1] link; clicking it opened the plan with the cited section highlighted',
+  );
 
   // 2. A question without evidence gets the refusal, with no sources.
   await A.goto(`${WEB}/w/${ws}/assistant`);
@@ -141,13 +160,17 @@ try {
   // 3. Open decisions.
   await A.getByRole('tab', { name: 'Open decisions' }).click();
   await A.getByRole('button', { name: 'Find unresolved decisions' }).click();
-  await A.getByText(/12 euros or 15 euros/).first().waitFor({ timeout: 10_000 });
+  await A.getByText(/12 euros or 15 euros/)
+    .first()
+    .waitFor({ timeout: 10_000 });
   step('decision detection listed the open pricing question with a source link');
 
   // 4. Task suggestion -> nothing created until confirmed -> confirm -> task exists, unassigned.
   await A.getByRole('tab', { name: 'Task suggestions' }).click();
   await A.getByRole('button', { name: 'Suggest tasks' }).click();
-  const prop = A.locator('.ai-proposals li').filter({ hasText: /pricing survey/i }).first();
+  const prop = A.locator('.ai-proposals li')
+    .filter({ hasText: /pricing survey/i })
+    .first();
   await prop.waitFor({ timeout: 10_000 });
   assert.match(await prop.innerText(), /Suggested owner: Ann · Due: 2027-01-20/);
   assert.equal((await call(A, 'GET', `/workspaces/${ws}/sheets/${board}/content`)).body.content.tasks.length, 0);
@@ -160,7 +183,9 @@ try {
   assert.equal(tasks.length, 1);
   assert.deepEqual(tasks[0].assigneeIds, []);
   assert.equal(tasks[0].dueDate, '2027-01-20');
-  step('the suggestion "send the pricing survey" (owner Ann, due 2027-01-20) created NO task until Ann confirmed in the dialog; then exactly one unassigned task appeared on the board');
+  step(
+    'the suggestion "send the pricing survey" (owner Ann, due 2027-01-20) created NO task until Ann confirmed in the dialog; then exactly one unassigned task appeared on the board',
+  );
 
   // 5. Ben (viewer) can ask but cannot create tasks.
   await B.goto(`${WEB}/w/${ws}/assistant`);

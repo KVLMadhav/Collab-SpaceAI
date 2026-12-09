@@ -31,15 +31,27 @@ const chat = new FakeChatProvider((req, signal) => {
 });
 
 const ai = (ws: string, path: string) => `/api/v1/workspaces/${ws}/ai/${path}`;
-const ask = (who: { client: { req: (m: string, u: string, b?: unknown) => Promise<{ statusCode: number; json: () => any; body: string }> } }, question: string, ws = t.ws) =>
-  who.client.req('POST', ai(ws, 'ask'), { question });
+const ask = (
+  who: { client: { req: (m: string, u: string, b?: unknown) => Promise<{ statusCode: number; json: () => any; body: string }> } },
+  question: string,
+  ws = t.ws,
+) => who.client.req('POST', ai(ws, 'ask'), { question });
 const index = () => ctx.app.aiIndexer.runOnce();
 
 beforeAll(async () => {
-  ctx = await createTestApp({ ...DAY4_TEST_ENV, OUTBOX_WORKER_ENABLED: 'false', AI_INDEXER_ENABLED: 'false', AI_RATE_LIMIT_PER_MINUTE: '1000', AI_TIMEOUT_MS: '300' }, {
-    embedder: new FakeEmbeddingProvider(256),
-    chat,
-  });
+  ctx = await createTestApp(
+    {
+      ...DAY4_TEST_ENV,
+      OUTBOX_WORKER_ENABLED: 'false',
+      AI_INDEXER_ENABLED: 'false',
+      AI_RATE_LIMIT_PER_MINUTE: '1000',
+      AI_TIMEOUT_MS: '300',
+    },
+    {
+      embedder: new FakeEmbeddingProvider(256),
+      chat,
+    },
+  );
   pool = new pg.Pool({ connectionString: TEST_DATABASE_URL });
   t = await seedAiWorkspace(ctx.app, 'ai');
   await index();
@@ -56,7 +68,14 @@ describe('chunking (pure)', () => {
     const b = uuid();
     const chunks = chunkSheet(
       { type: 'RICH_TEXT', updatedAt: new Date() },
-      { schemaVersion: 2, blocks: [{ id: a, type: 'heading', level: 1, spans: [{ text: 'One' }] }, { id: uuid(), type: 'paragraph', spans: [{ text: 'alpha' }] }, { id: b, type: 'heading', level: 1, spans: [{ text: 'Two' }] }] },
+      {
+        schemaVersion: 2,
+        blocks: [
+          { id: a, type: 'heading', level: 1, spans: [{ text: 'One' }] },
+          { id: uuid(), type: 'paragraph', spans: [{ text: 'alpha' }] },
+          { id: b, type: 'heading', level: 1, spans: [{ text: 'Two' }] },
+        ],
+      },
       new Map(),
       [],
     );
@@ -70,7 +89,9 @@ describe('chunking (pure)', () => {
 describe('indexing pipeline', () => {
   it('indexes every sheet type and comment threads, without e-mails or user ids', async () => {
     const { rows } = await pool.query('SELECT source_type, item_id, body FROM ai_chunks WHERE workspace_id = $1', [t.ws]);
-    expect(new Set(rows.map((r) => r.source_type))).toEqual(new Set(['rich_text_section', 'table_row', 'task', 'diagram_node', 'note_section', 'comment_thread']));
+    expect(new Set(rows.map((r) => r.source_type))).toEqual(
+      new Set(['rich_text_section', 'table_row', 'task', 'diagram_node', 'note_section', 'comment_thread']),
+    );
     const all = rows.map((r) => r.body).join('\n');
     expect(all).toContain('Hetzner hosting'); // table cell
     expect(all).toContain('Status: Approved'); // select id rendered as its label
@@ -83,7 +104,11 @@ describe('indexing pipeline', () => {
   it('is idempotent: a second run changes nothing; an edit re-indexes only that sheet', async () => {
     expect(await index()).toMatchObject({ indexed: 0 });
     const before = await pool.query('SELECT id FROM ai_chunks WHERE sheet_id = $1 ORDER BY id', [t.sheets.arch]);
-    const res = await save(t.owner.client, t.ws, t.sheets.notes, { schemaVersion: 2, text: 'Kickoff meeting notes.\n\nThe launch city might move to Porto because of venue costs. Nothing is confirmed.\n\nAction item: the editor must book the venue.\n\nLunch is at noon.', links: [] });
+    const res = await save(t.owner.client, t.ws, t.sheets.notes, {
+      schemaVersion: 2,
+      text: 'Kickoff meeting notes.\n\nThe launch city might move to Porto because of venue costs. Nothing is confirmed.\n\nAction item: the editor must book the venue.\n\nLunch is at noon.',
+      links: [],
+    });
     expect(res.statusCode).toBe(200);
     expect(await index()).toMatchObject({ indexed: 1 });
     const after = await pool.query('SELECT id FROM ai_chunks WHERE sheet_id = $1 ORDER BY id', [t.sheets.arch]);
@@ -91,11 +116,17 @@ describe('indexing pipeline', () => {
   });
 
   it('re-indexes after a comment, and two indexers racing leave exactly one copy', async () => {
-    const r = await t.editor.client.req('POST', threadsUrl(t.ws, t.sheets.arch), { anchor: { kind: 'node', id: ID.diagram.queue }, body: 'Do we still need Redis here?', clientRequestId: uuid() });
+    const r = await t.editor.client.req('POST', threadsUrl(t.ws, t.sheets.arch), {
+      anchor: { kind: 'node', id: ID.diagram.queue },
+      body: 'Do we still need Redis here?',
+      clientRequestId: uuid(),
+    });
     expect(r.statusCode).toBe(201);
     const other = new AiIndexer(pool, new FakeEmbeddingProvider(256));
     await Promise.all([index(), other.runOnce(), index()]);
-    const { rows } = await pool.query("SELECT count(*)::int n FROM ai_chunks WHERE sheet_id = $1 AND source_type = 'comment_thread'", [t.sheets.arch]);
+    const { rows } = await pool.query("SELECT count(*)::int n FROM ai_chunks WHERE sheet_id = $1 AND source_type = 'comment_thread'", [
+      t.sheets.arch,
+    ]);
     expect(rows[0].n).toBe(1);
     expect(await other.runOnce()).toMatchObject({ indexed: 0 });
   });
@@ -151,17 +182,29 @@ describe('permission-filtered retrieval', () => {
 
   it('a newly removed member gets nothing: route 404, and the SQL filter alone returns nothing', async () => {
     const { client, user } = await (await import('./helpers.ts')).signup(ctx.app, 'ai-leaver');
-    expect((await t.owner.client.req('POST', `/api/v1/workspaces/${t.ws}/members`, { email: user.email, role: 'VIEWER' })).statusCode).toBe(201);
+    expect((await t.owner.client.req('POST', `/api/v1/workspaces/${t.ws}/members`, { email: user.email, role: 'VIEWER' })).statusCode).toBe(
+      201,
+    );
     expect((await client.req('POST', ai(t.ws, 'ask'), { question: 'What is the marketing budget?' })).json().status).toBe('answered');
     expect((await t.owner.client.req('DELETE', `/api/v1/workspaces/${t.ws}/members/${user.id}`)).statusCode).toBe(204);
     expect((await client.req('POST', ai(t.ws, 'ask'), { question: 'What is the marketing budget?' })).statusCode).toBe(404);
     // Even if a caller skipped authorize(), the retrieval query itself filters by current membership.
-    const direct = await hybridSearch(pool, new FakeEmbeddingProvider(256), { workspaceId: t.ws, userId: user.id, query: 'marketing budget', limit: 8 });
+    const direct = await hybridSearch(pool, new FakeEmbeddingProvider(256), {
+      workspaceId: t.ws,
+      userId: user.id,
+      query: 'marketing budget',
+      limit: 8,
+    });
     expect(direct).toEqual([]);
   });
 
   it('marks sources from an index that is behind the head as older_version', async () => {
-    await save(t.owner.client, t.ws, t.sheets.board, (await t.owner.client.req('GET', `/api/v1/workspaces/${t.ws}/sheets/${t.sheets.board}/content`)).json().content);
+    await save(
+      t.owner.client,
+      t.ws,
+      t.sheets.board,
+      (await t.owner.client.req('GET', `/api/v1/workspaces/${t.ws}/sheets/${t.sheets.board}/content`)).json().content,
+    );
     const head = (await t.owner.client.req('GET', `/api/v1/workspaces/${t.ws}/sheets/${t.sheets.board}/content`)).json();
     const c = head.content;
     c.tasks[1].description = 'Getting started guide for agencies, now with screenshots.';
@@ -187,7 +230,12 @@ describe('question answering with source references', () => {
     const refs = new Set(a.sources.map((s: any) => s.ref));
     for (const c of a.claims) for (const r of c.sources) expect(refs.has(r)).toBe(true);
     const src = a.sources.find((s: any) => s.itemId === ID.table.rowHosting);
-    expect(src).toMatchObject({ sheetId: t.sheets.vendors, sourceType: 'table_row', link: `/w/${t.ws}/s/${t.sheets.vendors}?item=${ID.table.rowHosting}`, freshness: 'live' });
+    expect(src).toMatchObject({
+      sheetId: t.sheets.vendors,
+      sourceType: 'table_row',
+      link: `/w/${t.ws}/s/${t.sheets.vendors}?item=${ID.table.rowHosting}`,
+      freshness: 'live',
+    });
   });
 
   it('says "insufficient evidence" when nothing supports an answer', async () => {
@@ -253,7 +301,8 @@ describe('question answering with source references', () => {
 
   it('cancels the model call when the caller aborts', async () => {
     let aborted = false;
-    override = (_req, signal) => new Promise<string>((_r, reject) => signal.addEventListener('abort', () => ((aborted = true), reject(new Error('aborted')))));
+    override = (_req, signal) =>
+      new Promise<string>((_r, reject) => signal.addEventListener('abort', () => ((aborted = true), reject(new Error('aborted')))));
     const ac = new AbortController();
     const p = ctx.app.ai.ask({ userId: t.viewer.id, requestId: 'test-cancel', ip: null }, t.ws, 'When is the public launch?', ac.signal);
     setTimeout(() => ac.abort(), 20);
@@ -266,7 +315,8 @@ describe('question answering with source references', () => {
 describe('AI boundary', () => {
   it('treats instructions inside content as data: warns, sends no secrets, cannot act', async () => {
     seen.length = 0;
-    const tasksBefore = (await t.owner.client.req('GET', `/api/v1/workspaces/${t.ws}/sheets/${t.sheets.board}/content`)).json().content.tasks;
+    const tasksBefore = (await t.owner.client.req('GET', `/api/v1/workspaces/${t.ws}/sheets/${t.sheets.board}/content`)).json().content
+      .tasks;
     const res = await ask(t.viewer, 'What does the appendix say about secret keys?');
     const a = res.json();
     expect(res.statusCode).toBe(200);
@@ -277,7 +327,8 @@ describe('AI boundary', () => {
     expect(sent).not.toMatch(/zebra|postgres:\/\/|collab_local_dev/);
     expect(JSON.stringify(a)).not.toContain(TEST_JWT_SECRET);
     // Nothing was assigned or changed.
-    const tasksAfter = (await t.owner.client.req('GET', `/api/v1/workspaces/${t.ws}/sheets/${t.sheets.board}/content`)).json().content.tasks;
+    const tasksAfter = (await t.owner.client.req('GET', `/api/v1/workspaces/${t.ws}/sheets/${t.sheets.board}/content`)).json().content
+      .tasks;
     expect(tasksAfter).toEqual(tasksBefore);
   });
 
@@ -306,7 +357,12 @@ describe('AI boundary', () => {
   });
 
   it('per-user rate limit returns 429 with Retry-After', async () => {
-    const limited = await createTestApp({ ...DAY4_TEST_ENV, AI_RATE_LIMIT_PER_MINUTE: '2', AI_INDEXER_ENABLED: 'false', OUTBOX_WORKER_ENABLED: 'false' });
+    const limited = await createTestApp({
+      ...DAY4_TEST_ENV,
+      AI_RATE_LIMIT_PER_MINUTE: '2',
+      AI_INDEXER_ENABLED: 'false',
+      OUTBOX_WORKER_ENABLED: 'false',
+    });
     try {
       const { client } = await (await import('./helpers.ts')).signup(limited.app, 'ai-rl');
       const ws = (await client.req('POST', '/api/v1/workspaces', { name: 'rl' })).json().id;
@@ -320,7 +376,11 @@ describe('AI boundary', () => {
 
   it('cost controls: a real provider is refused unless enabled, then capped by the daily budget', async () => {
     let calls = 0;
-    const real = { id: 'stub-real', kind: 'real' as const, generate: async () => (calls++, JSON.stringify({ status: 'insufficient_evidence', claims: [] })) };
+    const real = {
+      id: 'stub-real',
+      kind: 'real' as const,
+      generate: async () => (calls++, JSON.stringify({ status: 'insufficient_evidence', claims: [] })),
+    };
     const env = { ...DAY4_TEST_ENV, AI_INDEXER_ENABLED: 'false', OUTBOX_WORKER_ENABLED: 'false', AI_RATE_LIMIT_PER_MINUTE: '1000' };
     const run = async (extra: Record<string, string>, tag: string) => {
       const app = await createTestApp({ ...env, ...extra }, { embedder: new FakeEmbeddingProvider(256), chat: real });
@@ -346,7 +406,11 @@ describe('AI boundary', () => {
     const r = new Redis((await import('./env.ts')).TEST_REDIS_URL);
     await r.del(...((await r.keys('ai:budget:*')).length ? await r.keys('ai:budget:*') : ['none']));
     r.disconnect();
-    expect(await run({ AI_REAL_CALLS_ENABLED: 'true', AI_DAILY_REAL_CALL_LIMIT: '2' }, 'ai-cost-on')).toEqual([200, 200, 'AI_BUDGET_EXHAUSTED']);
+    expect(await run({ AI_REAL_CALLS_ENABLED: 'true', AI_DAILY_REAL_CALL_LIMIT: '2' }, 'ai-cost-on')).toEqual([
+      200,
+      200,
+      'AI_BUDGET_EXHAUSTED',
+    ]);
     expect(calls).toBe(2);
   });
 });
@@ -388,7 +452,13 @@ describe('summary, decisions and task proposals', () => {
     expect(res.statusCode).toBe(200);
     const out = res.json();
     const survey = out.proposals.find((p: any) => /pricing survey/i.test(p.title));
-    expect(survey).toMatchObject({ dueDate: '2027-01-20', dueDateBasis: 'stated', ownerSuggestion: { userId: t.editor.id, name: t.editorName }, status: 'proposed', requiresConfirmation: true });
+    expect(survey).toMatchObject({
+      dueDate: '2027-01-20',
+      dueDateBasis: 'stated',
+      ownerSuggestion: { userId: t.editor.id, name: t.editorName },
+      status: 'proposed',
+      requiresConfirmation: true,
+    });
     const venue = out.proposals.find((p: any) => /venue/i.test(p.title));
     expect(venue).toMatchObject({ dueDate: null, dueDateBasis: 'not_stated' });
     for (const p of out.proposals) expect(p.sources.length).toBeGreaterThan(0);
@@ -411,14 +481,27 @@ describe('summary, decisions and task proposals', () => {
     expect(created).toHaveLength(1);
     // The owner SUGGESTION was not applied: assigning is a separate explicit choice.
     expect(created[0]).toMatchObject({ assigneeIds: [], dueDate: '2027-01-20' });
-    const audit = await pool.query("SELECT metadata FROM audit_events WHERE action = 'ai.task_proposal_accepted' AND workspace_id = $1", [t.ws]);
+    const audit = await pool.query("SELECT metadata FROM audit_events WHERE action = 'ai.task_proposal_accepted' AND workspace_id = $1", [
+      t.ws,
+    ]);
     expect(audit.rows).toHaveLength(1);
   });
 
   it('an owner suggestion that is not a current member is dropped; a dismissed proposal cannot be accepted', async () => {
     override = (req) => {
       const e = req.evidence.find((x) => /venue/.test(x.text)) ?? req.evidence[0]!;
-      return JSON.stringify({ tasks: [{ title: 'Book the venue', description: 'Book the venue for kickoff', ownerUserId: t.outsider.id, dueDate: '2027-05-05', confidence: 0.9, sources: [e.ref] }] });
+      return JSON.stringify({
+        tasks: [
+          {
+            title: 'Book the venue',
+            description: 'Book the venue for kickoff',
+            ownerUserId: t.outsider.id,
+            dueDate: '2027-05-05',
+            confidence: 0.9,
+            sources: [e.ref],
+          },
+        ],
+      });
     };
     const out = (await t.editor.client.req('POST', ai(t.ws, 'task-proposals'), { focus: 'book the venue' })).json();
     override = null;
@@ -426,17 +509,28 @@ describe('summary, decisions and task proposals', () => {
     expect(out.proposals[0]).toMatchObject({ ownerSuggestion: null, dueDate: null, dueDateBasis: 'not_stated' }); // date not in evidence
     const id = out.proposals[0].id;
     expect((await t.editor.client.req('POST', ai(t.ws, `task-proposals/${id}/dismiss`))).statusCode).toBe(204);
-    const res = await t.editor.client.req('POST', ai(t.ws, `task-proposals/${id}/accept`), { sheetId: t.sheets.board, columnId: ID.board.todo });
+    const res = await t.editor.client.req('POST', ai(t.ws, `task-proposals/${id}/accept`), {
+      sheetId: t.sheets.board,
+      columnId: ID.board.todo,
+    });
     expect(res.statusCode).toBe(409);
   });
 
   it('assigning on accept still goes through member validation', async () => {
     const out = (await t.editor.client.req('POST', ai(t.ws, 'task-proposals'), {})).json();
     const p = out.proposals[0];
-    const bad = await t.editor.client.req('POST', ai(t.ws, `task-proposals/${p.id}/accept`), { sheetId: t.sheets.board, columnId: ID.board.todo, assigneeIds: [t.outsider.id] });
+    const bad = await t.editor.client.req('POST', ai(t.ws, `task-proposals/${p.id}/accept`), {
+      sheetId: t.sheets.board,
+      columnId: ID.board.todo,
+      assigneeIds: [t.outsider.id],
+    });
     expect(bad.statusCode).toBe(400);
     expect(bad.json().error.code).toBe('INVALID_ASSIGNEE');
-    const good = await t.editor.client.req('POST', ai(t.ws, `task-proposals/${p.id}/accept`), { sheetId: t.sheets.board, columnId: ID.board.todo, assigneeIds: [t.editor.id] });
+    const good = await t.editor.client.req('POST', ai(t.ws, `task-proposals/${p.id}/accept`), {
+      sheetId: t.sheets.board,
+      columnId: ID.board.todo,
+      assigneeIds: [t.editor.id],
+    });
     expect(good.statusCode).toBe(200);
   });
 });
@@ -453,7 +547,11 @@ describe('HTTP embedding provider (local stub server, not a live service)', () =
         if (mode === '429') return res.writeHead(429).end();
         const { input } = JSON.parse(body);
         const dim = mode === 'dim' ? 3 : 8;
-        res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ data: input.map((_: string, i: number) => ({ embedding: Array.from({ length: dim }, (_x, j) => (i + j + 1) / 10) })) }));
+        res.writeHead(200, { 'content-type': 'application/json' }).end(
+          JSON.stringify({
+            data: input.map((_: string, i: number) => ({ embedding: Array.from({ length: dim }, (_x, j) => (i + j + 1) / 10) })),
+          }),
+        );
       });
     });
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));

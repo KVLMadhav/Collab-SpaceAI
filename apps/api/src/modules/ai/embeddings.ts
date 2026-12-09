@@ -82,7 +82,11 @@ export class HttpEmbeddingProvider implements EmbeddingProvider {
     if (!res.ok) throw aiError.provider(`embedding endpoint returned ${res.status}`);
     const body = (await res.json().catch(() => null)) as { data?: Array<{ embedding?: unknown }> } | null;
     const vectors = body?.data?.map((d) => d.embedding);
-    if (!vectors || vectors.length !== texts.length || vectors.some((v) => !Array.isArray(v) || v.length !== this.dim || v.some((x) => typeof x !== 'number' || !Number.isFinite(x)))) {
+    if (
+      !vectors ||
+      vectors.length !== texts.length ||
+      vectors.some((v) => !Array.isArray(v) || v.length !== this.dim || v.some((x) => typeof x !== 'number' || !Number.isFinite(x)))
+    ) {
       throw aiError.badOutput('embedding response has the wrong shape or dimension');
     }
     return (vectors as number[][]).map(normalize);

@@ -82,7 +82,10 @@ export function HistoryPanel(props: {
   return (
     <aside className="history" aria-label="Version history">
       <h2>Version history</h2>
-      <p className="meta">Edits save automatically. A version is kept when you choose “Save version”, when someone else edits, every 10 minutes of editing, and on every restore.</p>
+      <p className="meta">
+        Edits save automatically. A version is kept when you choose “Save version”, when someone else edits, every 10 minutes of editing,
+        and on every restore.
+      </p>
       {list.loading && <Status kind="loading">Loading history…</Status>}
       {list.error !== null && <ErrorState error={list.error} onRetry={() => void list.reload()} />}
       <ol className="revision-list">
@@ -119,8 +122,17 @@ export function HistoryPanel(props: {
         </section>
       )}
       {confirming && selected && (
-        <ConfirmDialog title={`Restore revision ${selected.rev.number}?`} confirmLabel="Restore" busy={busy} onCancel={() => setConfirming(false)} onConfirm={() => void confirmRestore()}>
-          <p>The sheet will show this version again. This adds a new revision; nothing in the history is deleted, so you can undo it by restoring another version.</p>
+        <ConfirmDialog
+          title={`Restore revision ${selected.rev.number}?`}
+          confirmLabel="Restore"
+          busy={busy}
+          onCancel={() => setConfirming(false)}
+          onConfirm={() => void confirmRestore()}
+        >
+          <p>
+            The sheet will show this version again. This adds a new revision; nothing in the history is deleted, so you can undo it by
+            restoring another version.
+          </p>
         </ConfirmDialog>
       )}
     </aside>

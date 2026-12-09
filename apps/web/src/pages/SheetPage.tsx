@@ -61,7 +61,8 @@ function focusCss(peers: Peer[]): string {
 }
 
 const isTyping = (el: EventTarget | null) =>
-  el instanceof HTMLElement && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || !!el.closest('[role="dialog"]'));
+  el instanceof HTMLElement &&
+  (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || !!el.closest('[role="dialog"]'));
 
 /** One sheet: editor (or read-only view), save state, links, history, and focus view. */
 export function SheetPage() {
@@ -219,7 +220,8 @@ export function SheetPage() {
 
   function editor() {
     const content = live.content;
-    if (st?.status === 'failed' && !st.synced) return <ErrorState error={new ApiError(404, st.failure?.code ?? 'NOT_FOUND', st.failure?.message ?? 'Not available')} />;
+    if (st?.status === 'failed' && !st.synced)
+      return <ErrorState error={new ApiError(404, st.failure?.code ?? 'NOT_FOUND', st.failure?.message ?? 'Not available')} />;
     if (!st?.synced || content === null) return <Status kind="loading">Loading content…</Status>;
     if (!canEdit) return <ContentView type={s.type} content={content} ctx={ctx} />;
     const common = { onChange: live.edit, ctx, collab: binding };
@@ -283,13 +285,18 @@ export function SheetPage() {
           <PeerList peers={live.peers} sheets={ctx.sheets} />
         </header>
         {s.status === 'ARCHIVED' && <Status kind="info">This sheet is archived. Restore it from the sidebar to edit it.</Status>}
-        {(!can(workspace.role, 'sheet.update') || (st?.status === 'connected' && !st.canEdit && s.status === 'ACTIVE')) && <Status kind="info">You have read-only access.</Status>}
+        {(!can(workspace.role, 'sheet.update') || (st?.status === 'connected' && !st.canEdit && s.status === 'ACTIVE')) && (
+          <Status kind="info">You have read-only access.</Status>
+        )}
         {labelError && <Status kind="error">{labelError}</Status>}
         {savedVersion && <Status kind="info">{savedVersion}</Status>}
         {actionError !== null && <ErrorState error={actionError} />}
         {st?.notice && (
           <div className="status status-info" role="alert">
-            {st.notice} <button className="link-button" onClick={() => live.provider?.dismissNotice()}>Dismiss</button>
+            {st.notice}{' '}
+            <button className="link-button" onClick={() => live.provider?.dismissNotice()}>
+              Dismiss
+            </button>
           </div>
         )}
         {live.problems.length > 0 && canEdit && <Status kind="info">Will be fixed when saved: {live.problems[0]}</Status>}
@@ -320,7 +327,13 @@ export function SheetPage() {
           type={s.type}
           ctx={ctx}
           canRestore={canEdit}
-          restoreBlockedReason={st?.unsaved ? 'Wait until your changes are saved before restoring.' : st?.status !== 'connected' ? 'Reconnect before restoring.' : null}
+          restoreBlockedReason={
+            st?.unsaved
+              ? 'Wait until your changes are saved before restoring.'
+              : st?.status !== 'connected'
+                ? 'Reconnect before restoring.'
+                : null
+          }
           refreshKey={`${historyKey}-${live.state?.snapshotVersion ?? 0}`}
           onRestore={restore}
         />

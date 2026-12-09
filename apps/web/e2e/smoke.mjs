@@ -18,7 +18,10 @@ try {
   await page.getByLabel('Email').fill(`browser-${Date.now()}@example.test`);
   await page.getByLabel('Password').fill('short');
   await page.getByRole('button', { name: /create account/i }).click();
-  await page.getByRole('alert').getByText(/at least 12 characters/i).waitFor();
+  await page
+    .getByRole('alert')
+    .getByText(/at least 12 characters/i)
+    .waitFor();
   step('validation state shown for a weak password');
 
   await page.getByLabel('Password').fill('correct horse battery staple');
@@ -32,7 +35,11 @@ try {
   await page.getByText('No sheets yet.').waitFor();
   step('workspace created and selected; empty sheet state shown');
 
-  for (const [type, title] of [['Table', 'Budget'], ['Note', 'Ideas'], ['Task board', 'Sprint']]) {
+  for (const [type, title] of [
+    ['Table', 'Budget'],
+    ['Note', 'Ideas'],
+    ['Task board', 'Sprint'],
+  ]) {
     await page.getByLabel('Type').selectOption({ label: type });
     await page.getByLabel('Title').fill(title);
     await page.getByRole('button', { name: 'Add sheet' }).click();
@@ -60,7 +67,10 @@ try {
 
   const otherWs = '00000000-0000-4000-8000-000000000000';
   await page.goto(`${WEB}/w/${otherWs}`);
-  await page.getByRole('alert').getByText(/not found, or you do not have access/i).waitFor();
+  await page
+    .getByRole('alert')
+    .getByText(/not found, or you do not have access/i)
+    .waitFor();
   step('a guessed workspace ID shows the not-found/forbidden state');
 
   await page.goto(`${WEB}/`);

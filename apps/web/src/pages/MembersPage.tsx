@@ -1,6 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { can, ROLE_RANK, WORKSPACE_ROLES, emailSchema, type InvitationDto, type MemberDto, type NotificationPreferenceDto, type WorkspaceRole } from '@collab/shared';
+import {
+  can,
+  ROLE_RANK,
+  WORKSPACE_ROLES,
+  emailSchema,
+  type InvitationDto,
+  type MemberDto,
+  type NotificationPreferenceDto,
+  type WorkspaceRole,
+} from '@collab/shared';
 import { client } from '../api.ts';
 import { useAuth } from '../auth.tsx';
 import { ConfirmDialog } from '../sheets/common.tsx';
@@ -58,7 +67,8 @@ export function MembersPage() {
       <h1>{workspace.name}: members</h1>
       {members.loading && <Status kind="loading">Loading members…</Status>}
       {members.error !== null && <ErrorState error={members.error} onRetry={() => void members.reload()} />}
-      {error !== null && (error instanceof Error && !('status' in error) ? <Status kind="error">{error.message}</Status> : <ErrorState error={error} />)}
+      {error !== null &&
+        (error instanceof Error && !('status' in error) ? <Status kind="error">{error.message}</Status> : <ErrorState error={error} />)}
       <table className="data-table members-table">
         <thead>
           <tr>
@@ -104,9 +114,7 @@ export function MembersPage() {
                     Transfer ownership
                   </button>
                 )}
-                {m.userId === user?.id && (
-                  <button onClick={() => setConfirm({ kind: 'leave', member: m })}>Leave workspace</button>
-                )}
+                {m.userId === user?.id && <button onClick={() => setConfirm({ kind: 'leave', member: m })}>Leave workspace</button>}
               </td>
             </tr>
           ))}
@@ -135,7 +143,8 @@ export function MembersPage() {
           </form>
           {link && (
             <div className="status status-info" role="status">
-              Share this link with the invited person. It works once, for 7 days, and only when they sign in with that email. Nothing is emailed.
+              Share this link with the invited person. It works once, for 7 days, and only when they sign in with that email. Nothing is
+              emailed.
               <input readOnly value={link} aria-label="Invitation link" onFocus={(e) => e.target.select()} />
             </div>
           )}
@@ -171,7 +180,8 @@ export function MembersPage() {
             const c = confirm;
             setConfirm(null);
             if (c.kind === 'remove') void act(() => client.removeMember(workspace.id, c.member.userId));
-            else if (c.kind === 'transfer') void act(() => client.transferOwnership(workspace.id, c.member.userId)).then(() => window.location.reload());
+            else if (c.kind === 'transfer')
+              void act(() => client.transferOwnership(workspace.id, c.member.userId)).then(() => window.location.reload());
             else
               void client
                 .removeMember(workspace.id, c.member.userId)
@@ -251,7 +261,9 @@ export function NotificationSettingsPage() {
           setSaved(false);
           setError(null);
           try {
-            const res = await client.updatePreferences((items ?? []).filter((i) => !i.mandatory).map((i) => ({ type: i.type, inApp: i.inApp, email: false })));
+            const res = await client.updatePreferences(
+              (items ?? []).filter((i) => !i.mandatory).map((i) => ({ type: i.type, inApp: i.inApp, email: false })),
+            );
             setItems(res.items);
             setSaved(true);
           } catch (err) {

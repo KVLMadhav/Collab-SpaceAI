@@ -34,7 +34,9 @@ async function save(sheetId: string, body: Record<string, unknown>, by = owner) 
   return by.req('PUT', url(sheetId, '/content'), body);
 }
 async function revisions(sheetId: string) {
-  return (await owner.req('GET', url(sheetId, '/revisions?limit=100'))).json().items as Array<Record<string, unknown> & { id: string; number: number }>;
+  return (await owner.req('GET', url(sheetId, '/revisions?limit=100'))).json().items as Array<
+    Record<string, unknown> & { id: string; number: number }
+  >;
 }
 
 /** One valid document per sheet type, with stable item IDs. */
@@ -46,7 +48,12 @@ function sampleContent(type: SheetType, memberId: string) {
         blocks: [
           { id: uuid(), type: 'heading', level: 1, spans: [{ text: 'Launch plan' }] },
           { id: uuid(), type: 'paragraph', spans: [{ text: 'Ship ' }, { text: 'Friday', marks: ['bold'] }] },
-          { id: uuid(), type: 'bulleted_list_item', indent: 0, spans: [{ text: 'docs', link: { kind: 'url', href: 'https://example.com/docs' } }] },
+          {
+            id: uuid(),
+            type: 'bulleted_list_item',
+            indent: 0,
+            spans: [{ text: 'docs', link: { kind: 'url', href: 'https://example.com/docs' } }],
+          },
         ],
       };
     case 'TABLE': {
@@ -75,7 +82,17 @@ function sampleContent(type: SheetType, memberId: string) {
           { id: uuid(), name: 'Done', category: 'done' },
         ],
         labels: [{ id: label, name: 'urgent', color: '#cc0000' }],
-        tasks: [{ id: uuid(), columnId: todo, title: 'Write tests', description: '', assigneeIds: [memberId], dueDate: '2027-01-10', labelIds: [label] }],
+        tasks: [
+          {
+            id: uuid(),
+            columnId: todo,
+            title: 'Write tests',
+            description: '',
+            assigneeIds: [memberId],
+            dueDate: '2027-01-10',
+            labelIds: [label],
+          },
+        ],
       };
     }
     case 'DIAGRAM': {
@@ -244,7 +261,12 @@ describe('revision history', () => {
 
   it('a named checkpoint writes a revision of the new content', async () => {
     const id = await newSheet('NOTE');
-    const res = await save(id, { baseVersion: 1, content: { schemaVersion: 2, text: 'v1 final', links: [] }, checkpoint: true, label: 'Ready for review' });
+    const res = await save(id, {
+      baseVersion: 1,
+      content: { schemaVersion: 2, text: 'v1 final', links: [] },
+      checkpoint: true,
+      label: 'Ready for review',
+    });
     expect(res.json().revisionsCreated).toMatchObject([{ number: 2, reason: 'checkpoint', label: 'Ready for review', contentVersion: 2 }]);
     expect(res.json().headInHistory).toBe(true);
   });
@@ -256,7 +278,10 @@ describe('revision history', () => {
       const w = (await me.client.req('POST', '/api/v1/workspaces', { name: 'fast' })).json().id;
       const s = (await me.client.req('POST', `/api/v1/workspaces/${w}/sheets`, { type: 'NOTE', title: 'n' })).json().id;
       const put = (baseVersion: number, text: string) =>
-        me.client.req('PUT', `/api/v1/workspaces/${w}/sheets/${s}/content`, { baseVersion, content: { schemaVersion: 2, text, links: [] } });
+        me.client.req('PUT', `/api/v1/workspaces/${w}/sheets/${s}/content`, {
+          baseVersion,
+          content: { schemaVersion: 2, text, links: [] },
+        });
       expect((await put(1, 'one')).json().revisionsCreated).toEqual([]); // head v1 is already revision 1
       expect((await put(2, 'two')).json().revisionsCreated).toMatchObject([{ reason: 'autosave', contentVersion: 2 }]);
     } finally {
@@ -282,7 +307,12 @@ describe('revision history', () => {
     expect(p2.nextCursor).toBeNull();
 
     const rev2 = p1.items[1];
-    expect(rev2).toMatchObject({ reason: 'checkpoint', schemaVersion: 2, byteSize: expect.any(Number), checksum: expect.stringMatching(/^[0-9a-f]{64}$/) });
+    expect(rev2).toMatchObject({
+      reason: 'checkpoint',
+      schemaVersion: 2,
+      byteSize: expect.any(Number),
+      checksum: expect.stringMatching(/^[0-9a-f]{64}$/),
+    });
     expect((await owner.req('GET', url(id, `/revisions/${rev2.id}`))).json().content).toEqual(doc);
 
     const cmp = (await owner.req('GET', url(id, `/revisions/${rev2.id}/compare?to=current`))).json();
@@ -297,7 +327,9 @@ describe('revision history', () => {
     const id = await newSheet('NOTE');
     let r = await save(id, { baseVersion: 1, content: { schemaVersion: 2, text: 'good', links: [] }, checkpoint: true, label: 'good' });
     r = await save(id, { baseVersion: r.json().version, content: { schemaVersion: 2, text: 'bad', links: [] } });
-    const before = await pool.query('SELECT id, version, checksum, created_at FROM sheet_versions WHERE sheet_id = $1 ORDER BY version', [id]);
+    const before = await pool.query('SELECT id, version, checksum, created_at FROM sheet_versions WHERE sheet_id = $1 ORDER BY version', [
+      id,
+    ]);
     const good = (await revisions(id)).find((x) => x.label === 'good')!;
 
     // stale base version is refused
@@ -312,7 +344,9 @@ describe('revision history', () => {
     expect(res.json().revisionsCreated.map((x: { reason: string }) => x.reason)).toEqual(['autosave', 'restore']);
     expect(res.json().revisionsCreated[1]).toMatchObject({ restoredFromRevisionId: good.id, createdBy: editorId });
 
-    const after = await pool.query('SELECT id, version, checksum, created_at FROM sheet_versions WHERE sheet_id = $1 ORDER BY version', [id]);
+    const after = await pool.query('SELECT id, version, checksum, created_at FROM sheet_versions WHERE sheet_id = $1 ORDER BY version', [
+      id,
+    ]);
     expect(after.rows.slice(0, before.rows.length)).toEqual(before.rows);
     expect(after.rows).toHaveLength(before.rows.length + 2);
 
@@ -342,13 +376,19 @@ describe('cross-sheet links and backlinks', () => {
   it('derives links from content and shows backlinks on the target', async () => {
     const target = await newSheet('TABLE', 'Budget');
     const doc = await newSheet('RICH_TEXT', 'Plan');
-    const body = { schemaVersion: 2, blocks: [{ id: uuid(), type: 'paragraph', spans: [{ text: 'see budget', link: { kind: 'sheet', sheetId: target } }] }] };
+    const body = {
+      schemaVersion: 2,
+      blocks: [{ id: uuid(), type: 'paragraph', spans: [{ text: 'see budget', link: { kind: 'sheet', sheetId: target } }] }],
+    };
     expect((await save(doc, { baseVersion: 1, content: body })).statusCode).toBe(200);
     const note = await newSheet('NOTE', 'Notes');
     expect((await save(note, { baseVersion: 1, content: { schemaVersion: 2, text: '', links: [target, doc] } })).statusCode).toBe(200);
 
     expect((await owner.req('GET', url(doc, '/links'))).json().outgoing).toMatchObject([{ id: target, title: 'Budget', type: 'TABLE' }]);
-    const back = (await viewer.req('GET', url(target, '/links'))).json().backlinks.map((s: { title: string }) => s.title).sort();
+    const back = (await viewer.req('GET', url(target, '/links')))
+      .json()
+      .backlinks.map((s: { title: string }) => s.title)
+      .sort();
     expect(back).toEqual(['Notes', 'Plan']);
 
     // removing the link from content removes it from the link table
@@ -374,7 +414,10 @@ describe('cross-sheet links and backlinks', () => {
     expect((await outsider.req('GET', url(note, '/links'))).statusCode).toBe(404);
     expect((await owner.req('GET', url(otherSheet, '/links'))).statusCode).toBe(404);
     expect((await owner.req('GET', url(otherSheet, '/content'))).statusCode).toBe(404);
-    expect((await owner.req('PUT', url(otherSheet, '/content'), { baseVersion: 1, content: { schemaVersion: 2, text: 'x', links: [] } })).statusCode).toBe(404);
+    expect(
+      (await owner.req('PUT', url(otherSheet, '/content'), { baseVersion: 1, content: { schemaVersion: 2, text: 'x', links: [] } }))
+        .statusCode,
+    ).toBe(404);
   });
 
   it('a deleted link target is dropped from the link table and tolerated in later saves', async () => {
@@ -408,7 +451,10 @@ describe('duplicate and delete', () => {
     const mk = async (title: string) => (await owner.req('POST', `/api/v1/workspaces/${w}/sheets`, { type: 'NOTE', title })).json().id;
     const a = await mk('A');
     await mk('B');
-    await owner.req('PUT', `/api/v1/workspaces/${w}/sheets/${a}/content`, { baseVersion: 1, content: { schemaVersion: 2, text: 'hello', links: [] } });
+    await owner.req('PUT', `/api/v1/workspaces/${w}/sheets/${a}/content`, {
+      baseVersion: 1,
+      content: { schemaVersion: 2, text: 'hello', links: [] },
+    });
     const res = await owner.req('POST', `/api/v1/workspaces/${w}/sheets/${a}/duplicate`, {});
     expect(res.statusCode).toBe(201);
     expect(res.json().title).toBe('Copy of A');

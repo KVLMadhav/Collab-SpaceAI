@@ -77,7 +77,10 @@ const THREAD_SELECT = `SELECT t.id, t.sheet_id, t.anchor_kind, t.anchor_id, t.an
 
 type ThreadCursor = { t: string; i: string };
 const isThreadCursor = (v: unknown): v is ThreadCursor =>
-  !!v && typeof v === 'object' && typeof (v as ThreadCursor).t === 'string' && /^[0-9a-f-]{36}$/.test(String((v as ThreadCursor).i)) &&
+  !!v &&
+  typeof v === 'object' &&
+  typeof (v as ThreadCursor).t === 'string' &&
+  /^[0-9a-f-]{36}$/.test(String((v as ThreadCursor).i)) &&
   !Number.isNaN(Date.parse((v as ThreadCursor).t));
 
 export function createDiscussionService(pool: pg.Pool, kicker: OutboxKicker) {
@@ -109,7 +112,8 @@ export function createDiscussionService(pool: pg.Pool, kicker: OutboxKicker) {
   }
 
   async function loadComments(db: Queryable, workspaceId: string, threadIds: string[]) {
-    if (!threadIds.length) return { comments: [] as CommentRow[], mentions: new Map<string, Array<{ userId: string; displayName: string }>>() };
+    if (!threadIds.length)
+      return { comments: [] as CommentRow[], mentions: new Map<string, Array<{ userId: string; displayName: string }>>() };
     const { rows } = await db.query<CommentRow>(
       `SELECT c.id, c.thread_id, c.author_id, u.display_name AS author_name, c.body, c.created_at, c.edited_at, c.deleted_at
          FROM comments c LEFT JOIN users u ON u.id = c.author_id
@@ -149,7 +153,11 @@ export function createDiscussionService(pool: pg.Pool, kicker: OutboxKicker) {
 
   async function build(db: Queryable, actor: Actor, role: WorkspaceRole, sheet: SheetRow, threads: ThreadRow[]): Promise<ThreadDto[]> {
     const content = await currentContent(db, sheet);
-    const { comments, mentions } = await loadComments(db, sheet.workspace_id, threads.map((t) => t.id));
+    const { comments, mentions } = await loadComments(
+      db,
+      sheet.workspace_id,
+      threads.map((t) => t.id),
+    );
     return threads.map((t) => {
       const anchor = anchorFromStored(t.anchor_kind, t.anchor_id);
       const now = describeAnchor(sheet.type, content, anchor);
@@ -224,7 +232,12 @@ export function createDiscussionService(pool: pg.Pool, kicker: OutboxKicker) {
       hooks = h;
     },
 
-    async list(actor: Actor, workspaceId: string, sheetId: string, q: { status: 'open' | 'resolved' | 'all'; limit: number; cursor?: string }) {
+    async list(
+      actor: Actor,
+      workspaceId: string,
+      sheetId: string,
+      q: { status: 'open' | 'resolved' | 'all'; limit: number; cursor?: string },
+    ) {
       const { role } = await authorize(pool, actor.userId, workspaceId, 'sheet.read');
       const sheet = await loadSheetRow(pool, workspaceId, sheetId);
       const after = decodeCursor(q.cursor, isThreadCursor);
@@ -236,7 +249,10 @@ export function createDiscussionService(pool: pg.Pool, kicker: OutboxKicker) {
         params.push(after.t, after.i);
         where += ` AND (t.created_at, t.id) < (($4::timestamp) AT TIME ZONE 'UTC', $5::uuid)`;
       }
-      const { rows } = await pool.query<ThreadRow>(`${THREAD_SELECT} WHERE ${where} ORDER BY t.created_at DESC, t.id DESC LIMIT $3`, params);
+      const { rows } = await pool.query<ThreadRow>(
+        `${THREAD_SELECT} WHERE ${where} ORDER BY t.created_at DESC, t.id DESC LIMIT $3`,
+        params,
+      );
       const page = rows.slice(0, q.limit);
       const last = page[page.length - 1];
       return {
@@ -251,7 +267,12 @@ export function createDiscussionService(pool: pg.Pool, kicker: OutboxKicker) {
       return getThreadDto(pool, actor, role, sheet, threadId);
     },
 
-    async createThread(actor: Actor, workspaceId: string, sheetId: string, input: { anchor: Anchor; body: string; clientRequestId: string }) {
+    async createThread(
+      actor: Actor,
+      workspaceId: string,
+      sheetId: string,
+      input: { anchor: Anchor; body: string; clientRequestId: string },
+    ) {
       const result = await withTransaction(pool, async (client) => {
         const { role } = await authorize(client, actor.userId, workspaceId, 'sheet.comment');
         const sheet = await loadSheetRow(client, workspaceId, sheetId);
@@ -339,7 +360,8 @@ export function createDiscussionService(pool: pg.Pool, kicker: OutboxKicker) {
             [commentId, body],
           );
           await client.query('DELETE FROM comment_mentions WHERE comment_id = $1', [commentId]);
-          if (mentionIds.length) await client.query('INSERT INTO comment_mentions (comment_id, user_id) SELECT $1, unnest($2::uuid[])', [commentId, mentionIds]);
+          if (mentionIds.length)
+            await client.query('INSERT INTO comment_mentions (comment_id, user_id) SELECT $1, unnest($2::uuid[])', [commentId, mentionIds]);
           const added = mentionIds.filter((id) => !before.has(id));
           if (added.length) {
             await enqueue(client, `comment.edited:${commentId}:${edited.rows[0]!.edited_ms}`, {
@@ -397,9 +419,14 @@ export function createDiscussionService(pool: pg.Pool, kicker: OutboxKicker) {
         if (!canResolve(role, actor.userId, t)) throw forbidden('Only the person who started this thread or an editor can resolve it');
         // Idempotent: resolving a resolved thread (a retry) changes nothing.
         if (resolved && !t.resolved_at) {
-          await client.query('UPDATE comment_threads SET resolved_at = now(), resolved_by = $2, updated_at = now() WHERE id = $1', [threadId, actor.userId]);
+          await client.query('UPDATE comment_threads SET resolved_at = now(), resolved_by = $2, updated_at = now() WHERE id = $1', [
+            threadId,
+            actor.userId,
+          ]);
         } else if (!resolved && t.resolved_at) {
-          await client.query('UPDATE comment_threads SET resolved_at = NULL, resolved_by = NULL, updated_at = now() WHERE id = $1', [threadId]);
+          await client.query('UPDATE comment_threads SET resolved_at = NULL, resolved_by = NULL, updated_at = now() WHERE id = $1', [
+            threadId,
+          ]);
         }
         return getThreadDto(client, actor, role, sheet, threadId);
       });
@@ -407,7 +434,13 @@ export function createDiscussionService(pool: pg.Pool, kicker: OutboxKicker) {
       return thread;
     },
 
-    async assignmentHistory(actor: Actor, workspaceId: string, sheetId: string, taskId: string | undefined, limit: number): Promise<AssignmentEventDto[]> {
+    async assignmentHistory(
+      actor: Actor,
+      workspaceId: string,
+      sheetId: string,
+      taskId: string | undefined,
+      limit: number,
+    ): Promise<AssignmentEventDto[]> {
       await authorize(pool, actor.userId, workspaceId, 'sheet.read');
       await loadSheetRow(pool, workspaceId, sheetId);
       const { rows } = await pool.query<{

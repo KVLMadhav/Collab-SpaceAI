@@ -73,7 +73,8 @@ function useRouteFocus() {
       if (!h1) return;
       if (!h1.hasAttribute('tabindex')) h1.setAttribute('tabindex', '-1');
       // Do not steal focus from a control inside the page that already took it (e.g. a dialog).
-      if (document.activeElement === document.body || document.activeElement?.closest('header.topbar, .sidebar')) h1.focus({ preventScroll: true });
+      if (document.activeElement === document.body || document.activeElement?.closest('header.topbar, .sidebar'))
+        h1.focus({ preventScroll: true });
     }, 50);
     return () => clearInterval(t);
   }, [pathname]);
@@ -115,7 +116,8 @@ function Shell({ children }: { children: React.ReactNode }) {
       </header>
       {!online && (
         <div className="status status-warn offline-banner" role="alert">
-          You are offline. Changes you type in a sheet stay in this tab and are sent when the connection returns. Other actions need a connection.
+          You are offline. Changes you type in a sheet stay in this tab and are sent when the connection returns. Other actions need a
+          connection.
         </div>
       )}
       <main id="main" tabIndex={-1}>
@@ -130,16 +132,52 @@ export function App() {
     <Routes>
       <Route path="/login" element={<AuthPage mode="login" />} />
       <Route path="/signup" element={<AuthPage mode="signup" />} />
-      <Route path="/" element={<Protected><Shell><WorkspacesPage /></Shell></Protected>} />
-      <Route path="/w/:workspaceId" element={<Protected><Shell><WorkspacePage /></Shell></Protected>}>
+      <Route
+        path="/"
+        element={
+          <Protected>
+            <Shell>
+              <WorkspacesPage />
+            </Shell>
+          </Protected>
+        }
+      />
+      <Route
+        path="/w/:workspaceId"
+        element={
+          <Protected>
+            <Shell>
+              <WorkspacePage />
+            </Shell>
+          </Protected>
+        }
+      >
         <Route index element={<WorkspaceOverview />} />
         <Route path="s/:sheetId" element={<SheetRoute />} />
         <Route path="members" element={<MembersPage />} />
         <Route path="assistant" element={<AssistantPage />} />
         <Route path="search" element={<SearchPage />} />
       </Route>
-      <Route path="/invite" element={<Protected><Shell><InvitePage /></Shell></Protected>} />
-      <Route path="/settings/notifications" element={<Protected><Shell><NotificationSettingsPage /></Shell></Protected>} />
+      <Route
+        path="/invite"
+        element={
+          <Protected>
+            <Shell>
+              <InvitePage />
+            </Shell>
+          </Protected>
+        }
+      />
+      <Route
+        path="/settings/notifications"
+        element={
+          <Protected>
+            <Shell>
+              <NotificationSettingsPage />
+            </Shell>
+          </Protected>
+        }
+      />
       <Route
         path="*"
         element={

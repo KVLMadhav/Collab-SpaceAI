@@ -40,7 +40,8 @@ const owner = users[0];
 const ws = (await http('POST', '/workspaces', { name: 'Load test' }, owner.cookie)).body.id;
 for (const u of users.slice(1)) await http('POST', `/workspaces/${ws}/members`, { email: u.email, role: 'EDITOR' }, owner.cookie);
 const sheets = [];
-for (let i = 0; i < ROOMS; i++) sheets.push((await http('POST', `/workspaces/${ws}/sheets`, { type: 'NOTE', title: `Room ${i}` }, owner.cookie)).body.id);
+for (let i = 0; i < ROOMS; i++)
+  sheets.push((await http('POST', `/workspaces/${ws}/sheets`, { type: 'NOTE', title: `Room ${i}` }, owner.cookie)).body.id);
 
 const frame = (kind, write) => {
   const e = encoding.createEncoder();
@@ -60,7 +61,9 @@ function client(sheetId, user, idx) {
     const t0 = performance.now();
     const doc = new Y.Doc();
     const text = doc.getText('t:text');
-    const sock = new WebSocket(`${API.replace('http', 'ws')}/api/v1/collab/workspaces/${ws}/sheets/${sheetId}?protocol=1`, { headers: { cookie: user.cookie } });
+    const sock = new WebSocket(`${API.replace('http', 'ws')}/api/v1/collab/workspaces/${ws}/sheets/${sheetId}?protocol=1`, {
+      headers: { cookie: user.cookie },
+    });
     const c = { doc, text, sock, idx, sheetId, connectMs: 0 };
     doc.on('update', (u, origin) => {
       if (origin === 'remote' || sock.readyState !== 1) return;
@@ -152,8 +155,17 @@ console.log(
         note: 'load generator, API, PostgreSQL and Redis all on this one machine',
       },
       config: { rooms: ROOMS, clientsPerRoom: PER_ROOM, sockets: all.length, editsPerSecondPerClient: RATE, seconds: SECONDS },
-      connect: { wallMs: Math.round(connectWall), p50Ms: Math.round(connects[Math.floor(connects.length / 2)]), maxMs: Math.round(connects.at(-1)) },
-      edits: { sent: sentEdits, perSecond: Math.round(sentEdits / editWall), deliveriesMeasured: latencies.length, expectedDeliveries: sentEdits * (PER_ROOM - 1) },
+      connect: {
+        wallMs: Math.round(connectWall),
+        p50Ms: Math.round(connects[Math.floor(connects.length / 2)]),
+        maxMs: Math.round(connects.at(-1)),
+      },
+      edits: {
+        sent: sentEdits,
+        perSecond: Math.round(sentEdits / editWall),
+        deliveriesMeasured: latencies.length,
+        expectedDeliveries: sentEdits * (PER_ROOM - 1),
+      },
       latencyMs: { p50: q(50), p95: q(95), p99: q(99), max: latencies.at(-1) },
       roomsConverged: `${roomsConverged}/${ROOMS}`,
       snapshotsEqualToClients: `${snapshotsEqual}/${ROOMS}`,

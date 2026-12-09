@@ -116,7 +116,15 @@ export function createAiService(
     req: Omit<GenerateRequest, 'task' | 'today'>,
     signal: AbortSignal | undefined,
     meta: { workspaceId: string; userId: string },
-  ): Promise<T extends 'answer' ? ModelAnswerOutput : T extends 'topics' ? ModelTopicsOutput : T extends 'decisions' ? ModelDecisionsOutput : ModelTasksOutput> {
+  ): Promise<
+    T extends 'answer'
+      ? ModelAnswerOutput
+      : T extends 'topics'
+        ? ModelTopicsOutput
+        : T extends 'decisions'
+          ? ModelDecisionsOutput
+          : ModelTasksOutput
+  > {
     await spendBudget();
     const timeout = AbortSignal.timeout(opts.timeoutMs);
     const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
@@ -174,7 +182,16 @@ export function createAiService(
     used: string[],
   ): Promise<{ sources: AiSourceDto[]; rename: Map<string, string>; basis: AiBasis; dropped: number }> {
     const uniq = [...new Set(used)].filter((r) => byRef.has(r));
-    const still = new Set((await loadChunks(pool, workspaceId, actor.userId, uniq.map((r) => byRef.get(r)!.chunkId))).map((r) => r.id));
+    const still = new Set(
+      (
+        await loadChunks(
+          pool,
+          workspaceId,
+          actor.userId,
+          uniq.map((r) => byRef.get(r)!.chunkId),
+        )
+      ).map((r) => r.id),
+    );
     const rename = new Map<string, string>();
     const sources: AiSourceDto[] = [];
     let dropped = 0;
@@ -254,7 +271,12 @@ export function createAiService(
         }
       }
       if (!claims.length) return insufficient(rejected, true);
-      const fin = await finalize(actor, workspaceId, byRef, claims.flatMap((c) => c.sources));
+      const fin = await finalize(
+        actor,
+        workspaceId,
+        byRef,
+        claims.flatMap((c) => c.sources),
+      );
       const final = claims.map((c) => ({ text: c.text, sources: remap(c.sources, fin.rename) })).filter((c) => c.sources.length);
       if (!final.length) return insufficient(rejected + fin.dropped, true);
       return {
@@ -270,7 +292,14 @@ export function createAiService(
     async summary(actor: Actor, workspaceId: string, signal?: AbortSignal): Promise<AiSummaryResponse> {
       await guard(actor, workspaceId);
       const { rows: ws } = await pool.query<{ name: string }>('SELECT name FROM workspaces WHERE id = $1', [workspaceId]);
-      const { rows: sheets } = await pool.query<{ id: string; type: SheetType; title: string; updated_at: Date; editor: string; content: unknown }>(
+      const { rows: sheets } = await pool.query<{
+        id: string;
+        type: SheetType;
+        title: string;
+        updated_at: Date;
+        editor: string;
+        content: unknown;
+      }>(
         `SELECT s.id, s.type, s.title, s.updated_at, u.display_name AS editor, sc.content
            FROM sheets s JOIN users u ON u.id = s.last_edited_by
            JOIN sheet_contents sc ON sc.workspace_id = s.workspace_id AND sc.sheet_id = s.id
@@ -327,10 +356,18 @@ export function createAiService(
       const changes = sheets.slice(0, 10).map((s) => {
         const c = cands.find((x) => x.sheetId === s.id);
         const ref = c ? [...byRef.entries()].find(([, v]) => v.chunkId === c.chunkId)?.[0] : undefined;
-        return { date: s.updated_at.toISOString().slice(0, 10), text: `“${s.title}” was last edited by ${s.editor}`, sources: ref ? [ref] : [] };
+        return {
+          date: s.updated_at.toISOString().slice(0, 10),
+          text: `“${s.title}” was last edited by ${s.editor}`,
+          sources: ref ? [ref] : [],
+        };
       });
       const tasksShown = openTasks.slice(0, 20);
-      const fin = await finalize(actor, workspaceId, byRef, [...topics.flatMap((t) => t.sources), ...tasksShown.flatMap((t) => t.sources), ...changes.flatMap((c) => c.sources)]);
+      const fin = await finalize(actor, workspaceId, byRef, [
+        ...topics.flatMap((t) => t.sources),
+        ...tasksShown.flatMap((t) => t.sources),
+        ...changes.flatMap((c) => c.sources),
+      ]);
       return {
         ...metaBase(rejected + fin.dropped, warnings, fin.basis, evidence.length > 0),
         scope: { workspaceName: ws[0]?.name ?? '', activeSheets: sheets.length, byType, generatedAt: now().toISOString() },
@@ -343,7 +380,14 @@ export function createAiService(
 
     async decisions(actor: Actor, workspaceId: string, signal?: AbortSignal): Promise<AiDecisionsResponse> {
       await guard(actor, workspaceId);
-      const openThreads = await listChunks(pool, { workspaceId, userId: actor.userId, sourceTypes: ['comment_thread'], bodyPattern: 'Status: open\\.', perSheet: 5, limit: 10 });
+      const openThreads = await listChunks(pool, {
+        workspaceId,
+        userId: actor.userId,
+        sourceTypes: ['comment_thread'],
+        bodyPattern: 'Status: open\\.',
+        perSheet: 5,
+        limit: 10,
+      });
       const text = await listChunks(pool, { workspaceId, userId: actor.userId, bodyPattern: DECISION_SCAN, perSheet: 3, limit: 14 });
       const seen = new Set<string>();
       const cands = [...openThreads, ...text].filter((c) => !seen.has(c.chunkId) && seen.add(c.chunkId));
@@ -357,7 +401,12 @@ export function createAiService(
         rejected += v.rejected;
         if (v.ok.length) decisions.push({ ...d, sources: v.ok });
       }
-      const fin = await finalize(actor, workspaceId, byRef, decisions.flatMap((d) => d.sources));
+      const fin = await finalize(
+        actor,
+        workspaceId,
+        byRef,
+        decisions.flatMap((d) => d.sources),
+      );
       return {
         ...metaBase(rejected + fin.dropped, warnings, fin.basis, true),
         decisions: decisions.map((d) => ({ ...d, sources: remap(d.sources, fin.rename) })).filter((d) => d.sources.length),
@@ -365,12 +414,29 @@ export function createAiService(
       };
     },
 
-    async proposeTasks(actor: Actor, workspaceId: string, focus: string | undefined, signal?: AbortSignal): Promise<AiTaskProposalsResponse> {
+    async proposeTasks(
+      actor: Actor,
+      workspaceId: string,
+      focus: string | undefined,
+      signal?: AbortSignal,
+    ): Promise<AiTaskProposalsResponse> {
       await guard(actor, workspaceId);
       const nonTask = ['rich_text_section', 'table_row', 'diagram_node', 'note_section', 'comment_thread'] as const;
       const cands = focus
-        ? await hybridSearch(pool, embedder, { workspaceId, userId: actor.userId, query: focus, limit: 10, sourceTypes: [...nonTask] }, signal)
-        : await listChunks(pool, { workspaceId, userId: actor.userId, sourceTypes: [...nonTask], bodyPattern: ACTION_SCAN, perSheet: 3, limit: 12 });
+        ? await hybridSearch(
+            pool,
+            embedder,
+            { workspaceId, userId: actor.userId, query: focus, limit: 10, sourceTypes: [...nonTask] },
+            signal,
+          )
+        : await listChunks(pool, {
+            workspaceId,
+            userId: actor.userId,
+            sourceTypes: [...nonTask],
+            bodyPattern: ACTION_SCAN,
+            perSheet: 3,
+            limit: 12,
+          });
       const { evidence, byRef, warnings } = toEvidence(cands);
       if (!evidence.length) return { ...metaBase(0, warnings, 'no_source', false), proposals: [], sources: [] };
       const { rows: members } = await pool.query<{ id: string; name: string }>(
@@ -391,7 +457,12 @@ export function createAiService(
         const dueDate = t.dueDate && isoDateSchema.safeParse(t.dueDate).success && cited.includes(t.dueDate) ? t.dueDate : null;
         kept.push({ ...t, sources: v.ok, ownerUserId, dueDate, basis: dueDate ? 'stated' : 'not_stated' });
       }
-      const fin = await finalize(actor, workspaceId, byRef, kept.flatMap((t) => t.sources));
+      const fin = await finalize(
+        actor,
+        workspaceId,
+        byRef,
+        kept.flatMap((t) => t.sources),
+      );
       const proposals: AiTaskProposalDto[] = [];
       for (const t of kept) {
         const sources = remap(t.sources, fin.rename);
@@ -428,7 +499,11 @@ export function createAiService(
       body: { sheetId: string; columnId: string; title?: string; description?: string; assigneeIds: string[]; dueDate?: string | null },
     ) {
       await authorize(pool, actor.userId, workspaceId, 'sheet.update');
-      const { rows } = await pool.query<{ proposal: { title: string; description: string; dueDate: string | null }; status: string; accepted_sheet_id: string | null }>(
+      const { rows } = await pool.query<{
+        proposal: { title: string; description: string; dueDate: string | null };
+        status: string;
+        accepted_sheet_id: string | null;
+      }>(
         `UPDATE ai_task_proposals SET status = 'accepting'
           WHERE id = $1 AND workspace_id = $2 AND user_id = $3 AND status IN ('proposed', 'accepting')
           RETURNING proposal, status, accepted_sheet_id`,
@@ -447,7 +522,8 @@ export function createAiService(
         throw conflict('PROPOSAL_DISMISSED', 'This suggestion was dismissed');
       }
       const p = rows[0].proposal;
-      const release = () => pool.query("UPDATE ai_task_proposals SET status = 'proposed' WHERE id = $1 AND status = 'accepting'", [proposalId]);
+      const release = () =>
+        pool.query("UPDATE ai_task_proposals SET status = 'proposed' WHERE id = $1 AND status = 'accepting'", [proposalId]);
       try {
         let result: { created: boolean; version: number } | null = null;
         for (let attempt = 0; attempt < 3 && !result; attempt++) {
@@ -469,7 +545,10 @@ export function createAiService(
             labelIds: [],
           };
           try {
-            const saved = await contents.save(actor, workspaceId, body.sheetId, { baseVersion: head.version, content: { ...board, tasks: [...board.tasks, task] } });
+            const saved = await contents.save(actor, workspaceId, body.sheetId, {
+              baseVersion: head.version,
+              content: { ...board, tasks: [...board.tasks, task] },
+            });
             result = { created: true, version: saved.version };
           } catch (e) {
             if (e instanceof AppError && e.code === 'STALE_VERSION') continue;
@@ -477,7 +556,10 @@ export function createAiService(
           }
         }
         if (!result) throw conflict('STALE_VERSION', 'The board kept changing. Try again.');
-        await pool.query("UPDATE ai_task_proposals SET status = 'accepted', accepted_sheet_id = $2, decided_at = now() WHERE id = $1", [proposalId, body.sheetId]);
+        await pool.query("UPDATE ai_task_proposals SET status = 'accepted', accepted_sheet_id = $2, decided_at = now() WHERE id = $1", [
+          proposalId,
+          body.sheetId,
+        ]);
         await recordAudit(pool, {
           action: 'ai.task_proposal_accepted',
           workspaceId,

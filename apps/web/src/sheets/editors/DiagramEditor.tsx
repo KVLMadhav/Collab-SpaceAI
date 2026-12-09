@@ -20,14 +20,25 @@ export function DiagramEditor({ content, onChange, ctx }: EditorProps<DiagramCon
   const setEdge = (e: Edge) => onChange({ ...content, edges: content.edges.map((x) => (x.id === e.id ? e : x)) });
   const label = (id: string) => content.nodes.find((n) => n.id === id)?.label || 'unnamed';
 
-  const removeNode = (n: Node) => onChange({ nodes: content.nodes.filter((x) => x.id !== n.id), edges: content.edges.filter((e) => e.from !== n.id && e.to !== n.id), schemaVersion: 2 });
+  const removeNode = (n: Node) =>
+    onChange({
+      nodes: content.nodes.filter((x) => x.id !== n.id),
+      edges: content.edges.filter((e) => e.from !== n.id && e.to !== n.id),
+      schemaVersion: 2,
+    });
   const nudge = (n: Node, dx: number, dy: number) =>
     setNode({ ...n, x: Math.max(-100_000, Math.min(100_000, n.x + dx)), y: Math.max(-100_000, Math.min(100_000, n.y + dy)) });
   const links = (id: string) => content.edges.filter((e) => e.from === id || e.to === id);
 
   function addNode() {
     const i = content.nodes.length;
-    onChange({ ...content, nodes: [...content.nodes, { id: newId(), type: 'rectangle', label: `Shape ${i + 1}`, x: (i % 4) * 200, y: Math.floor(i / 4) * 120, width: 140, height: 60 }] });
+    onChange({
+      ...content,
+      nodes: [
+        ...content.nodes,
+        { id: newId(), type: 'rectangle', label: `Shape ${i + 1}`, x: (i % 4) * 200, y: Math.floor(i / 4) * 120, width: 140, height: 60 },
+      ],
+    });
   }
 
   return (
@@ -38,8 +49,16 @@ export function DiagramEditor({ content, onChange, ctx }: EditorProps<DiagramCon
         {content.nodes.map((n, i) => (
           <li key={n.id} data-item-id={n.id}>
             <input aria-label={`Shape ${i + 1} label`} value={n.label} onChange={(e) => setNode({ ...n, label: e.target.value })} />
-            <select aria-label={`Shape ${i + 1} type`} value={n.type} onChange={(e) => setNode({ ...n, type: e.target.value as Node['type'] })}>
-              {DIAGRAM_NODE_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+            <select
+              aria-label={`Shape ${i + 1} type`}
+              value={n.type}
+              onChange={(e) => setNode({ ...n, type: e.target.value as Node['type'] })}
+            >
+              {DIAGRAM_NODE_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
             </select>
             {(['x', 'y', 'width', 'height'] as const).map((k) => (
               <input
@@ -48,14 +67,27 @@ export function DiagramEditor({ content, onChange, ctx }: EditorProps<DiagramCon
                 type="number"
                 className="narrow"
                 value={n[k]}
-                onChange={(e) => setNode({ ...n, [k]: k === 'x' || k === 'y' ? num(e.target.value, -100_000, 100_000, n[k]) : num(e.target.value, 10, 5_000, n[k]) })}
+                onChange={(e) =>
+                  setNode({
+                    ...n,
+                    [k]: k === 'x' || k === 'y' ? num(e.target.value, -100_000, 100_000, n[k]) : num(e.target.value, 10, 5_000, n[k]),
+                  })
+                }
               />
             ))}
             <span className="nudge" role="group" aria-label={`Move shape ${n.label || i + 1}`}>
-              <button aria-label={`Move ${n.label || `shape ${i + 1}`} left`} onClick={() => nudge(n, -STEP, 0)}>←</button>
-              <button aria-label={`Move ${n.label || `shape ${i + 1}`} up`} onClick={() => nudge(n, 0, -STEP)}>↑</button>
-              <button aria-label={`Move ${n.label || `shape ${i + 1}`} down`} onClick={() => nudge(n, 0, STEP)}>↓</button>
-              <button aria-label={`Move ${n.label || `shape ${i + 1}`} right`} onClick={() => nudge(n, STEP, 0)}>→</button>
+              <button aria-label={`Move ${n.label || `shape ${i + 1}`} left`} onClick={() => nudge(n, -STEP, 0)}>
+                ←
+              </button>
+              <button aria-label={`Move ${n.label || `shape ${i + 1}`} up`} onClick={() => nudge(n, 0, -STEP)}>
+                ↑
+              </button>
+              <button aria-label={`Move ${n.label || `shape ${i + 1}`} down`} onClick={() => nudge(n, 0, STEP)}>
+                ↓
+              </button>
+              <button aria-label={`Move ${n.label || `shape ${i + 1}`} right`} onClick={() => nudge(n, STEP, 0)}>
+                →
+              </button>
             </span>
             <span className="meta">
               {links(n.id).length === 0
@@ -82,10 +114,23 @@ export function DiagramEditor({ content, onChange, ctx }: EditorProps<DiagramCon
           <li key={e.id} data-item-id={e.id}>
             {label(e.from)} → {label(e.to)}
             <input aria-label={`Connection ${i + 1} label`} value={e.label} onChange={(ev) => setEdge({ ...e, label: ev.target.value })} />
-            <select aria-label={`Connection ${i + 1} type`} value={e.type} onChange={(ev) => setEdge({ ...e, type: ev.target.value as Edge['type'] })}>
-              {DIAGRAM_EDGE_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+            <select
+              aria-label={`Connection ${i + 1} type`}
+              value={e.type}
+              onChange={(ev) => setEdge({ ...e, type: ev.target.value as Edge['type'] })}
+            >
+              {DIAGRAM_EDGE_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
             </select>
-            <button aria-label={`Delete connection ${i + 1}`} onClick={() => onChange({ ...content, edges: content.edges.filter((x) => x.id !== e.id) })}>✕</button>
+            <button
+              aria-label={`Delete connection ${i + 1}`}
+              onClick={() => onChange({ ...content, edges: content.edges.filter((x) => x.id !== e.id) })}
+            >
+              ✕
+            </button>
           </li>
         ))}
       </ul>
@@ -94,14 +139,22 @@ export function DiagramEditor({ content, onChange, ctx }: EditorProps<DiagramCon
           From
           <select value={from} onChange={(e) => setFrom(e.target.value)}>
             <option value="">—</option>
-            {content.nodes.map((n) => <option key={n.id} value={n.id}>{n.label || 'unnamed'}</option>)}
+            {content.nodes.map((n) => (
+              <option key={n.id} value={n.id}>
+                {n.label || 'unnamed'}
+              </option>
+            ))}
           </select>
         </label>
         <label className="inline">
           To
           <select value={to} onChange={(e) => setTo(e.target.value)}>
             <option value="">—</option>
-            {content.nodes.map((n) => <option key={n.id} value={n.id}>{n.label || 'unnamed'}</option>)}
+            {content.nodes.map((n) => (
+              <option key={n.id} value={n.id}>
+                {n.label || 'unnamed'}
+              </option>
+            ))}
           </select>
         </label>
         <button

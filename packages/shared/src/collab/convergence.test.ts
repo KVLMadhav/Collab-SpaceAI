@@ -130,7 +130,12 @@ describe('round trip: stored content -> Y.Doc -> content', () => {
         schemaVersion: 2,
         blocks: [
           { id: uid(), type: 'heading', level: 2, spans: [{ text: 'Title ' }, { text: 'bold', marks: ['bold'] }] },
-          { id: uid(), type: 'bulleted_list_item', indent: 1, spans: [{ text: 'link', link: { kind: 'url', href: 'https://example.com' } }] },
+          {
+            id: uid(),
+            type: 'bulleted_list_item',
+            indent: 1,
+            spans: [{ text: 'link', link: { kind: 'url', href: 'https://example.com' } }],
+          },
           { id: uid(), type: 'code', language: 'ts', text: 'const a = 1;\n**not bold**' },
           { id: uid(), type: 'divider' },
           { id: uid(), type: 'quote', spans: [{ text: 'q', marks: ['italic', 'strike'] }] },
@@ -149,7 +154,10 @@ describe('round trip: stored content -> Y.Doc -> content', () => {
             { id: c1, name: 'Name', type: 'text' },
             { id: c2, name: 'State', type: 'select', options: [{ id: o1, label: 'Open' }] },
           ],
-          rows: [{ id: uid(), cells: { [c1]: 'a', [c2]: o1 } }, { id: uid(), cells: {} }],
+          rows: [
+            { id: uid(), cells: { [c1]: 'a', [c2]: o1 } },
+            { id: uid(), cells: {} },
+          ],
           sort: { columnId: c1, direction: 'desc' },
         } satisfies TableContent;
       })(),
@@ -163,9 +171,7 @@ describe('round trip: stored content -> Y.Doc -> content', () => {
           schemaVersion: 2,
           columns: [{ id: col, name: 'Todo', category: 'todo' }],
           labels: [{ id: label, name: 'bug', color: '#ff0000' }],
-          tasks: [
-            { id: uid(), columnId: col, title: 'T1', description: 'd', assigneeIds: [], dueDate: '2026-12-31', labelIds: [label] },
-          ],
+          tasks: [{ id: uid(), columnId: col, title: 'T1', description: 'd', assigneeIds: [], dueDate: '2026-12-31', labelIds: [label] }],
         } satisfies TaskBoardContent;
       })(),
     ],
@@ -291,7 +297,11 @@ describe('structured sheets', () => {
     expect([5, 7]).toContain((a!.view() as TableContent).rows[0]!.cells[qty]);
 
     // A deletes the Qty column while B edits a Qty cell: the column is gone and the cell is dropped.
-    a!.edit((c) => ({ ...(c as TableContent), columns: (c as TableContent).columns.filter((x) => x.id !== qty), rows: [{ id: row, cells: { [name]: 'apples' } }] }));
+    a!.edit((c) => ({
+      ...(c as TableContent),
+      columns: (c as TableContent).columns.filter((x) => x.id !== qty),
+      rows: [{ id: row, cells: { [name]: 'apples' } }],
+    }));
     b!.edit((c) => ({ ...(c as TableContent), rows: [{ id: row, cells: { [name]: 'apples', [qty]: 9 } }] }));
     syncPair(a!, b!);
     expectConverged('TABLE', [a!, b!]);
@@ -411,8 +421,15 @@ describe('delivery order, duplicates and reconnect', () => {
     const block = para('shared');
     const [a, b] = start('RICH_TEXT', { schemaVersion: 2, blocks: [block] });
     // b goes offline: nothing is exchanged.
-    for (let i = 0; i < 20; i++) a!.edit((c) => ({ ...c, blocks: [...(c as RichTextContent).blocks, para(`online ${i}`)] }) as RichTextContent);
-    b!.edit((c) => ({ ...c, blocks: [para('shared (edited offline)', block.id), ...(c as RichTextContent).blocks.slice(1), para('offline')] }) as RichTextContent);
+    for (let i = 0; i < 20; i++)
+      a!.edit((c) => ({ ...c, blocks: [...(c as RichTextContent).blocks, para(`online ${i}`)] }) as RichTextContent);
+    b!.edit(
+      (c) =>
+        ({
+          ...c,
+          blocks: [para('shared (edited offline)', block.id), ...(c as RichTextContent).blocks.slice(1), para('offline')],
+        }) as RichTextContent,
+    );
     a!.take();
     b!.take(); // these were "lost" with the dropped socket
     syncPair(a!, b!);
@@ -429,13 +446,13 @@ describe('delivery order, duplicates and reconnect', () => {
 // reordering and duplicates, then a final full sync. Every type, many seeds.
 // ---------------------------------------------------------------------------------------------
 function randomEdit(type: SheetType, c: SheetContent, r: () => number): SheetContent {
-  const pick = <T,>(xs: readonly T[]): T | undefined => xs[Math.floor(r() * xs.length)];
+  const pick = <T>(xs: readonly T[]): T | undefined => xs[Math.floor(r() * xs.length)];
   const word = () => ['alpha', 'beta', 'gamma', '**b**', '*i*', ' ', 'x'][Math.floor(r() * 7)]!;
   const mutateText = (s: string) => {
     const at = Math.floor(r() * (s.length + 1));
     return r() < 0.7 ? s.slice(0, at) + word() + s.slice(at) : s.slice(0, at) + s.slice(at + 1 + Math.floor(r() * 3));
   };
-  const reorder = <T,>(xs: T[]) => {
+  const reorder = <T>(xs: T[]) => {
     if (xs.length < 2) return xs;
     const i = Math.floor(r() * xs.length);
     const j = Math.floor(r() * xs.length);
@@ -455,7 +472,10 @@ function randomEdit(type: SheetType, c: SheetContent, r: () => number): SheetCon
       else if (op < 0.6) {
         const i = Math.floor(r() * blocks.length);
         const b = blocks[i]!;
-        blocks[i] = r() < 0.5 ? { id: b.id, type: 'heading', level: 2, spans: 'spans' in b ? b.spans : [] } : { id: b.id, type: 'code', language: 'js', text: 'code' };
+        blocks[i] =
+          r() < 0.5
+            ? { id: b.id, type: 'heading', level: 2, spans: 'spans' in b ? b.spans : [] }
+            : { id: b.id, type: 'code', language: 'js', text: 'code' };
       } else {
         const i = Math.floor(r() * blocks.length);
         const b = blocks[i]!;
@@ -472,13 +492,22 @@ function randomEdit(type: SheetType, c: SheetContent, r: () => number): SheetCon
       }
       if (op < 0.2) {
         const col = pick(d.columns)!;
-        return { ...d, columns: d.columns.filter((x) => x.id !== col.id), rows: d.rows.map((row) => ({ ...row, cells: Object.fromEntries(Object.entries(row.cells).filter(([k]) => k !== col.id)) })), sort: d.sort?.columnId === col.id ? null : d.sort };
+        return {
+          ...d,
+          columns: d.columns.filter((x) => x.id !== col.id),
+          rows: d.rows.map((row) => ({ ...row, cells: Object.fromEntries(Object.entries(row.cells).filter(([k]) => k !== col.id)) })),
+          sort: d.sort?.columnId === col.id ? null : d.sort,
+        };
       }
       if (op < 0.25) {
         // retype a column (cells that no longer fit are cleared, like the editor does)
         const col = pick(d.columns)!;
         const type = pick(['text', 'number', 'boolean'] as const)!;
-        return { ...d, columns: d.columns.map((x) => (x.id === col.id ? { id: x.id, name: x.name, type } : x)), rows: d.rows.map((row) => ({ ...row, cells: Object.fromEntries(Object.entries(row.cells).filter(([k]) => k !== col.id)) })) };
+        return {
+          ...d,
+          columns: d.columns.map((x) => (x.id === col.id ? { id: x.id, name: x.name, type } : x)),
+          rows: d.rows.map((row) => ({ ...row, cells: Object.fromEntries(Object.entries(row.cells).filter(([k]) => k !== col.id)) })),
+        };
       }
       if (op < 0.4 || d.rows.length === 0) return { ...d, rows: [...d.rows, { id: uid(), cells: {} }] };
       if (op < 0.45) return { ...d, rows: d.rows.slice(1) };
@@ -490,24 +519,51 @@ function randomEdit(type: SheetType, c: SheetContent, r: () => number): SheetCon
     }
     case 'TASK_BOARD': {
       const d = c as TaskBoardContent;
-      if (op < 0.1 || d.columns.length === 0) return { ...d, columns: [...d.columns, { id: uid(), name: 'Col', category: pick(['todo', 'in_progress', 'done'] as const)! }] };
+      if (op < 0.1 || d.columns.length === 0)
+        return { ...d, columns: [...d.columns, { id: uid(), name: 'Col', category: pick(['todo', 'in_progress', 'done'] as const)! }] };
       if (op < 0.15 && d.columns.length > 1) {
         const col = pick(d.columns)!;
         return { ...d, columns: d.columns.filter((x) => x.id !== col.id), tasks: d.tasks.filter((t) => t.columnId !== col.id) };
       }
       if (op < 0.2) return { ...d, labels: [...d.labels, { id: uid(), name: 'L', color: '#123456' }] };
       if (op < 0.4 || d.tasks.length === 0) {
-        return { ...d, tasks: [...d.tasks, { id: uid(), columnId: pick(d.columns)!.id, title: `T ${word()}`, description: '', assigneeIds: [], dueDate: null, labelIds: d.labels.length ? [pick(d.labels)!.id] : [] }] };
+        return {
+          ...d,
+          tasks: [
+            ...d.tasks,
+            {
+              id: uid(),
+              columnId: pick(d.columns)!.id,
+              title: `T ${word()}`,
+              description: '',
+              assigneeIds: [],
+              dueDate: null,
+              labelIds: d.labels.length ? [pick(d.labels)!.id] : [],
+            },
+          ],
+        };
       }
       const t = pick(d.tasks)!;
       if (op < 0.6) return { ...d, tasks: [...d.tasks.filter((x) => x.id !== t.id), { ...t, columnId: pick(d.columns)!.id }] };
       if (op < 0.7) return { ...d, tasks: reorder(d.tasks) };
       if (op < 0.75) return { ...d, tasks: d.tasks.filter((x) => x.id !== t.id) };
-      return { ...d, tasks: d.tasks.map((x) => (x.id === t.id ? { ...x, title: mutateText(x.title) || 'z', description: mutateText(x.description) } : x)) };
+      return {
+        ...d,
+        tasks: d.tasks.map((x) =>
+          x.id === t.id ? { ...x, title: mutateText(x.title) || 'z', description: mutateText(x.description) } : x,
+        ),
+      };
     }
     case 'DIAGRAM': {
       const d = c as DiagramContent;
-      if (op < 0.25 || d.nodes.length < 2) return { ...d, nodes: [...d.nodes, { id: uid(), type: 'rectangle', label: word(), x: Math.floor(r() * 500), y: Math.floor(r() * 500), width: 100, height: 50 }] };
+      if (op < 0.25 || d.nodes.length < 2)
+        return {
+          ...d,
+          nodes: [
+            ...d.nodes,
+            { id: uid(), type: 'rectangle', label: word(), x: Math.floor(r() * 500), y: Math.floor(r() * 500), width: 100, height: 50 },
+          ],
+        };
       if (op < 0.35) {
         const n = pick(d.nodes)!;
         return { ...d, nodes: d.nodes.filter((x) => x.id !== n.id), edges: d.edges.filter((e) => e.from !== n.id && e.to !== n.id) };
@@ -517,7 +573,12 @@ function randomEdit(type: SheetType, c: SheetContent, r: () => number): SheetCon
         return { ...d, edges: [...d.edges, { id: uid(), type: 'arrow', from: a.id, to: b.id, label: '' }] };
       }
       const n = pick(d.nodes)!;
-      return { ...d, nodes: d.nodes.map((x) => (x.id === n.id ? { ...x, x: Math.floor(r() * 900), y: Math.floor(r() * 900), label: mutateText(x.label) } : x)) };
+      return {
+        ...d,
+        nodes: d.nodes.map((x) =>
+          x.id === n.id ? { ...x, x: Math.floor(r() * 900), y: Math.floor(r() * 900), label: mutateText(x.label) } : x,
+        ),
+      };
     }
     case 'NOTE': {
       const d = c as NoteContent;

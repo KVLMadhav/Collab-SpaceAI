@@ -21,10 +21,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
     e.preventDefault();
     setError(null);
     // Same Zod schema as the server, for instant feedback. The server still validates.
-    const parsed =
-      mode === 'signup'
-        ? signupBody.safeParse({ email, password, displayName })
-        : loginBody.safeParse({ email, password });
+    const parsed = mode === 'signup' ? signupBody.safeParse({ email, password, displayName }) : loginBody.safeParse({ email, password });
     if (!parsed.success) {
       setValidation(parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`));
       return;
@@ -81,11 +78,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
         </button>
       </form>
       <p>
-        {mode === 'login' ? (
-          <Link to="/signup">Need an account? Sign up</Link>
-        ) : (
-          <Link to="/login">Already have an account? Sign in</Link>
-        )}
+        {mode === 'login' ? <Link to="/signup">Need an account? Sign up</Link> : <Link to="/login">Already have an account? Sign in</Link>}
       </p>
     </main>
   );

@@ -173,6 +173,19 @@ export function useCollabSheet(workspaceId: string, sheetId: string, type: Sheet
 
   const problems = useMemo(() => (view && type ? contentProblems(type, view.content) : []), [view, type]);
 
-  return { provider, state, content: view?.content ?? null, sources: view?.sources ?? {}, problems, edit, setText, peers, setCursor, setFocus, anchor, resolve, current };
+  return {
+    provider,
+    state,
+    content: view?.content ?? null,
+    sources: view?.sources ?? {},
+    problems,
+    edit,
+    setText,
+    peers,
+    setCursor,
+    setFocus,
+    anchor,
+    resolve,
+    current,
+  };
 }
-

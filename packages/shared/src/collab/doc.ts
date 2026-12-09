@@ -237,7 +237,11 @@ const required = (v: string, fallback: string, mode: MaterializeOptions['mode'])
 /** Drop links that are not allowed (for example javascript: URLs); keep their text. */
 function safeSpans(spans: Span[]): Span[] {
   return normalizeSpans(
-    spans.map((s) => (s.link?.kind === 'url' && (!isSafeUrl(s.link.href) || s.link.href.length > 2048) ? { text: s.text, ...(s.marks ? { marks: s.marks } : {}) } : s)),
+    spans.map((s) =>
+      s.link?.kind === 'url' && (!isSafeUrl(s.link.href) || s.link.href.length > 2048)
+        ? { text: s.text, ...(s.marks ? { marks: s.marks } : {}) }
+        : s,
+    ),
   );
 }
 
@@ -252,7 +256,14 @@ function blockFrom(id: string, f: Flat): RichTextBlock {
     case 'numbered_list_item':
       return { id, type, indent: Math.round(num(f.indent, 0, 0, 5)), spans: spans() };
     case 'code':
-      return { id, type, language: str(f.language).replace(/[^A-Za-z0-9+#._-]/g, '').slice(0, 40), text: source };
+      return {
+        id,
+        type,
+        language: str(f.language)
+          .replace(/[^A-Za-z0-9+#._-]/g, '')
+          .slice(0, 40),
+        text: source,
+      };
     case 'divider':
       return { id, type };
     default:
@@ -289,7 +300,11 @@ function contentFromFlat(type: SheetType, flat: FlatContent, opts: MaterializeOp
           const c = byId.get(k);
           const value = v === undefined ? null : (v as CellValue);
           // Cells for deleted columns or values that no longer fit a retyped column are dropped.
-          if (c && (value === null || typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') && cellFits(c, value)) {
+          if (
+            c &&
+            (value === null || typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') &&
+            cellFits(c, value)
+          ) {
             cells[k] = value;
           }
         }
@@ -297,7 +312,9 @@ function contentFromFlat(type: SheetType, flat: FlatContent, opts: MaterializeOp
       });
       const s = flat.values.sort as { columnId?: unknown; direction?: unknown } | null;
       const sort =
-        s && typeof s.columnId === 'string' && byId.has(s.columnId) ? { columnId: s.columnId, direction: oneOf(s.direction, ['asc', 'desc'] as const, 'asc') } : null;
+        s && typeof s.columnId === 'string' && byId.has(s.columnId)
+          ? { columnId: s.columnId, direction: oneOf(s.direction, ['asc', 'desc'] as const, 'asc') }
+          : null;
       return { schemaVersion: 2, columns, rows, sort };
     }
     case 'TASK_BOARD': {
@@ -351,7 +368,13 @@ function contentFromFlat(type: SheetType, flat: FlatContent, opts: MaterializeOp
       const nodeIds = new Set(nodes.map((n) => n.id));
       // An edge whose shape was deleted by someone else at the same time is dropped.
       const edges = col('edges')
-        .map(({ id, flat: f }) => ({ id, type: oneOf(f.type, DIAGRAM_EDGE_TYPES, 'arrow'), from: str(f.from), to: str(f.to), label: str(f.label) }))
+        .map(({ id, flat: f }) => ({
+          id,
+          type: oneOf(f.type, DIAGRAM_EDGE_TYPES, 'arrow'),
+          from: str(f.from),
+          to: str(f.to),
+          label: str(f.label),
+        }))
         .filter((e) => nodeIds.has(e.from) && nodeIds.has(e.to));
       return { schemaVersion: 2, nodes, edges };
     }
@@ -531,10 +554,12 @@ export function reconcile(doc: Y.Doc, type: SheetType, desired: SheetContent, ba
   const b = base ? flattenContent(type, base) : readFlatContent(doc, type);
   const meta = metaMap(doc);
   if (meta.get('schemaVersion') !== CONTENT_SCHEMA_VERSION) meta.set('schemaVersion', CONTENT_SCHEMA_VERSION);
-  for (const c of spec.collections) reconcileCollection(collectionMap(doc, c.name), c, b.collections[c.name] ?? [], d.collections[c.name] ?? []);
-  for (const v of spec.values) if (!same(b.values[v], d.values[v]) || !meta.has(v)) {
-    if (!same(meta.get(v), d.values[v])) meta.set(v, d.values[v] ?? null);
-  }
+  for (const c of spec.collections)
+    reconcileCollection(collectionMap(doc, c.name), c, b.collections[c.name] ?? [], d.collections[c.name] ?? []);
+  for (const v of spec.values)
+    if (!same(b.values[v], d.values[v]) || !meta.has(v)) {
+      if (!same(meta.get(v), d.values[v])) meta.set(v, d.values[v] ?? null);
+    }
   for (const t of spec.texts) applyTextChange(rootText(doc, t), b.texts[t] ?? '', d.texts[t] ?? '');
 }
 

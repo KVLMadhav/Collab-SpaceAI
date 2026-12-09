@@ -9,7 +9,8 @@ export const aiError = {
     new AppError(429, 'AI_RATE_LIMITED', 'Too many assistant requests. Wait a moment and try again.', { retryAfterSeconds }),
   timeout: () => new AppError(504, 'AI_TIMEOUT', 'The AI model did not answer in time'),
   cancelled: () => new AppError(499, 'AI_CANCELLED', 'The request was cancelled'),
-  busy: () => new AppError(503, 'AI_PROVIDER_BUSY', 'The AI provider is rate limiting requests. Try again shortly.', { retryAfterSeconds: 30 }),
+  busy: () =>
+    new AppError(503, 'AI_PROVIDER_BUSY', 'The AI provider is rate limiting requests. Try again shortly.', { retryAfterSeconds: 30 }),
   provider: (why: string) => new AppError(502, 'AI_PROVIDER_ERROR', `The AI provider failed (${why})`),
   badOutput: (why: string) => new AppError(502, 'AI_BAD_OUTPUT', `The AI model returned output that failed validation (${why})`),
 };

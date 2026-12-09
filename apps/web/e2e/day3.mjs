@@ -21,20 +21,29 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const canon = (v) => JSON.stringify(sortKeys(v));
 function sortKeys(v) {
   if (Array.isArray(v)) return v.map(sortKeys);
-  if (v && typeof v === 'object') return Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeys(v[k])]));
+  if (v && typeof v === 'object')
+    return Object.fromEntries(
+      Object.keys(v)
+        .sort()
+        .map((k) => [k, sortKeys(v[k])]),
+    );
   return v;
 }
 
 // ------------------------------------------------------------------------------------- API process
 let api = null;
 async function startApi() {
-  api = spawn('node', ['--import', 'tsx', 'src/server.ts'], { cwd: 'apps/api', env: {
+  api = spawn('node', ['--import', 'tsx', 'src/server.ts'], {
+    cwd: 'apps/api',
+    env: {
       ...process.env,
       LOG_LEVEL: 'warn',
       // Both browsers and the test's own polling share 127.0.0.1, so the per-IP limit (600/min)
       // would be hit by the test harness itself; real users come from different addresses.
       RATE_LIMIT_MAX: '5000',
-    }, stdio: ['ignore', 'inherit', 'inherit'] });
+    },
+    stdio: ['ignore', 'inherit', 'inherit'],
+  });
   for (let i = 0; i < 100; i++) {
     try {
       if ((await fetch(`${API}/health/ready`)).ok) return;
@@ -73,7 +82,11 @@ async function newUser(name) {
 const call = (page, method, path, body) =>
   page.evaluate(
     async ([m, p, b]) => {
-      const r = await fetch(`/api/v1${p}`, { method: m, headers: b ? { 'content-type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined });
+      const r = await fetch(`/api/v1${p}`, {
+        method: m,
+        headers: b ? { 'content-type': 'application/json' } : {},
+        body: b ? JSON.stringify(b) : undefined,
+      });
       return { status: r.status, body: r.status === 204 ? null : await r.json() };
     },
     [method, path, body],
@@ -151,7 +164,13 @@ try {
   await tb.press('Home');
   // Both type at the same time, one keystroke every 30 ms.
   await Promise.all([ta.pressSequentially(' and Alice', { delay: 30 }), tb.pressSequentially('Bob says ', { delay: 30 })]);
-  const rt = await converged(A, B, path(doc), 'rich text', (c) => c.blocks[0]?.spans?.map((s) => s.text).join('') === 'Bob says middle and Alice');
+  const rt = await converged(
+    A,
+    B,
+    path(doc),
+    'rich text',
+    (c) => c.blocks[0]?.spans?.map((s) => s.text).join('') === 'Bob says middle and Alice',
+  );
   assert.equal(await ta.inputValue(), 'Bob says middle and Alice');
   assert.equal(await tb.inputValue(), 'Bob says middle and Alice');
   step(`simultaneous typing in one block converged in both browsers and the stored snapshot: "${rt.blocks[0].spans[0].text}"`);
@@ -177,13 +196,27 @@ try {
   await A.getByRole('button', { name: 'Add row' }).click();
   await B.getByLabel('Row 2 Column 1').waitFor();
   await Promise.all([A.getByLabel('Row 1 Column 1').fill('41'), B.getByLabel('Row 2 Column 1').fill('7')]);
-  const t = await converged(A, B, path(table), 'table', (c) => c.rows.length === 2 && Object.values(c.rows[0].cells)[0] === 41 && Object.values(c.rows[1].cells)[0] === 7);
+  const t = await converged(
+    A,
+    B,
+    path(table),
+    'table',
+    (c) => c.rows.length === 2 && Object.values(c.rows[0].cells)[0] === 41 && Object.values(c.rows[1].cells)[0] === 7,
+  );
   assert.equal(t.columns[0].type, 'number');
   // Same cell at the same time: last writer wins per cell, and every client agrees on the result.
   // (Typing races inside one plain input can interleave, e.g. "100200": see the report's limits.)
   await Promise.all([A.getByLabel('Row 1 Column 1').fill('100'), B.getByLabel('Row 1 Column 1').fill('200')]);
-  const t2 = await converged(A, B, path(table), 'same cell', (c) => typeof Object.values(c.rows[0].cells)[0] === 'number' && Object.values(c.rows[1].cells)[0] === 7);
-  step(`table: different cells merged (41, 7); the same cell converged to one value (${Object.values(t2.rows[0].cells)[0]}) in both browsers and the snapshot`);
+  const t2 = await converged(
+    A,
+    B,
+    path(table),
+    'same cell',
+    (c) => typeof Object.values(c.rows[0].cells)[0] === 'number' && Object.values(c.rows[1].cells)[0] === 7,
+  );
+  step(
+    `table: different cells merged (41, 7); the same cell converged to one value (${Object.values(t2.rows[0].cells)[0]}) in both browsers and the snapshot`,
+  );
 
   // 3. Task board: Bob moves a task while Alice renames it.
   const board = await createSheet('TASK_BOARD', 'Sprint');
@@ -193,7 +226,9 @@ try {
   await A.getByRole('button', { name: 'Add column' }).click();
   await B.goto(`${WEB}/w/${ws}/s/${board}`);
   await allSaved(B);
-  await A.getByRole('button', { name: /^Add task to / }).first().click();
+  await A.getByRole('button', { name: /^Add task to / })
+    .first()
+    .click();
   await converged(A, B, path(board), 'task created', (c) => c.tasks.length === 1);
   const taskTitle = (p) => p.getByLabel(/^Task title/).first();
   await Promise.all([
@@ -201,10 +236,18 @@ try {
       await taskTitle(A).fill('Ship the report');
     })(),
     (async () => {
-      await B.getByRole('button', { name: /to next column$/ }).first().click();
+      await B.getByRole('button', { name: /to next column$/ })
+        .first()
+        .click();
     })(),
   ]);
-  const tb3 = await converged(A, B, path(board), 'task move', (c) => c.tasks.length === 1 && c.tasks[0].title === 'Ship the report' && c.tasks[0].columnId === c.columns[1].id);
+  const tb3 = await converged(
+    A,
+    B,
+    path(board),
+    'task move',
+    (c) => c.tasks.length === 1 && c.tasks[0].title === 'Ship the report' && c.tasks[0].columnId === c.columns[1].id,
+  );
   step(`task board: Bob's move and Alice's rename both survived (task "${tb3.tasks[0].title}" in column 2), exactly one task`);
 
   // 4. Diagram: concurrent moves of different shapes.
@@ -224,8 +267,12 @@ try {
   await converged(A, B, path(note), 'note base', (c) => c.text === 'base');
   await stopApi();
   await Promise.all([
-    A.getByRole('status').filter({ hasText: /Reconnecting|Offline/ }).waitFor({ timeout: 10_000 }),
-    B.getByRole('status').filter({ hasText: /Reconnecting|Offline/ }).waitFor({ timeout: 10_000 }),
+    A.getByRole('status')
+      .filter({ hasText: /Reconnecting|Offline/ })
+      .waitFor({ timeout: 10_000 }),
+    B.getByRole('status')
+      .filter({ hasText: /Reconnecting|Offline/ })
+      .waitFor({ timeout: 10_000 }),
   ]);
   const na = A.getByRole('textbox', { name: 'Note', exact: true });
   const nb = B.getByRole('textbox', { name: 'Note', exact: true });
@@ -247,7 +294,13 @@ try {
   // Chrome's offline emulation does not always cut an open WebSocket at once; the heartbeat (ping every
   // 15 s, dead after 25 s of silence) detects it. Record what was observed instead of assuming.
   const t0 = Date.now();
-  const sawOffline = await B.getByRole('status').filter({ hasText: /Reconnecting|Offline/ }).waitFor({ timeout: 40_000 }).then(() => true, () => false);
+  const sawOffline = await B.getByRole('status')
+    .filter({ hasText: /Reconnecting|Offline/ })
+    .waitFor({ timeout: 40_000 })
+    .then(
+      () => true,
+      () => false,
+    );
   const detectMs = Date.now() - t0;
   await nb.press('End');
   await nb.pressSequentially(' [bob offline 2]', { delay: 5 });
@@ -255,8 +308,14 @@ try {
   await na.pressSequentially(' [alice online]', { delay: 5 });
   await sleep(500);
   await bob.context.setOffline(false);
-  const n6 = await converged(A, B, path(note), 'browser offline', (c) => c.text.includes('[bob offline 2]') && c.text.includes('[alice online]'));
-  assert.ok(sawOffline, 'Bob\'s browser must show the disconnected state while offline');
+  const n6 = await converged(
+    A,
+    B,
+    path(note),
+    'browser offline',
+    (c) => c.text.includes('[bob offline 2]') && c.text.includes('[alice online]'),
+  );
+  assert.ok(sawOffline, "Bob's browser must show the disconnected state while offline");
   step(`browser network offline (disconnect shown after ${detectMs} ms) then online: missed and offline edits exchanged ("${n6.text}")`);
 
   // 7. Role downgrade applies live: Bob becomes a viewer without reloading.
@@ -314,7 +373,13 @@ try {
   console.error('FAIL', e);
   for (const [i, p] of pages.entries()) {
     await p.screenshot({ path: `${SHOTS}/failure-${i}.png`, fullPage: true }).catch(() => {});
-    console.log(`page ${i} status:`, await p.locator('.save-state').allInnerTexts().catch(() => []));
+    console.log(
+      `page ${i} status:`,
+      await p
+        .locator('.save-state')
+        .allInnerTexts()
+        .catch(() => []),
+    );
   }
 } finally {
   await browser.close();

@@ -40,14 +40,21 @@ function newWorker(extra: ConstructorParameters<typeof OutboxWorker>[1] = {}) {
 }
 
 async function mentionEvent(by: Client, who: string, text = 'hi') {
-  const res = await by.req('POST', threadsUrl(t.ws, doc), { anchor: { kind: 'sheet' }, body: `${text} <@${who}>`, clientRequestId: uuid() });
+  const res = await by.req('POST', threadsUrl(t.ws, doc), {
+    anchor: { kind: 'sheet' },
+    body: `${text} <@${who}>`,
+    clientRequestId: uuid(),
+  });
   expect(res.statusCode).toBe(201);
   const { rows } = await pool.query<{ id: string }>(`SELECT id::text FROM outbox_events WHERE payload->>'threadId' = $1`, [res.json().id]);
   return { threadId: res.json().id as string, eventId: rows[0]!.id };
 }
 const countFor = async (userId: string, threadId?: string) =>
   (
-    await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM notifications WHERE user_id = $1 ${threadId ? 'AND thread_id = $2' : ''}`, threadId ? [userId, threadId] : [userId])
+    await pool.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM notifications WHERE user_id = $1 ${threadId ? 'AND thread_id = $2' : ''}`,
+      threadId ? [userId, threadId] : [userId],
+    )
   ).rows[0]!.n;
 const eventRow = async (id: string) => (await pool.query('SELECT * FROM outbox_events WHERE id = $1', [id])).rows[0];
 
@@ -57,7 +64,10 @@ interface Sse {
   status: number;
   closed: boolean;
   close: () => void;
-  waitFor: (pred: (e: { id?: string; event: string; data: unknown }) => boolean, ms?: number) => Promise<{ id?: string; event: string; data: unknown }>;
+  waitFor: (
+    pred: (e: { id?: string; event: string; data: unknown }) => boolean,
+    ms?: number,
+  ) => Promise<{ id?: string; event: string; data: unknown }>;
 }
 function openStream(c: Client, opts: { lastEventId?: string; query?: string } = {}): Promise<Sse> {
   return new Promise((resolve, reject) => {
@@ -76,7 +86,8 @@ function openStream(c: Client, opts: { lastEventId?: string; query?: string } = 
             const tick = () => {
               const hit = s.events.find(pred);
               if (hit) return ok(hit);
-              if (Date.now() - start > ms) return fail(new Error(`timeout; got ${JSON.stringify(s.events.map((e) => e.event + ':' + (e.id ?? '')))}`));
+              if (Date.now() - start > ms)
+                return fail(new Error(`timeout; got ${JSON.stringify(s.events.map((e) => e.event + ':' + (e.id ?? '')))}`));
               setTimeout(tick, 20);
             };
             tick();
@@ -113,7 +124,12 @@ function openStream(c: Client, opts: { lastEventId?: string; query?: string } = 
 const notifs = (s: Sse) => s.events.filter((e) => e.event === 'notification');
 
 beforeAll(async () => {
-  ctx = await createTestApp({ ...DAY4_TEST_ENV, OUTBOX_WORKER_ENABLED: 'false', NOTIFY_STREAM_RECHECK_MS: '200', NOTIFY_STREAM_HEARTBEAT_MS: '1000' });
+  ctx = await createTestApp({
+    ...DAY4_TEST_ENV,
+    OUTBOX_WORKER_ENABLED: 'false',
+    NOTIFY_STREAM_RECHECK_MS: '200',
+    NOTIFY_STREAM_HEARTBEAT_MS: '1000',
+  });
   await ctx.app.listen({ host: '127.0.0.1', port: 0 });
   const addr = ctx.app.server.address() as { port: number };
   base = `http://127.0.0.1:${addr.port}`;
@@ -154,7 +170,11 @@ describe('transactional outbox', () => {
     // A change that enqueues and then fails.
     await expect(
       withTransaction(pool, async (client) => {
-        await enqueue(client, `test:${uuid()}`, { type: 'sheet.restored', workspaceId: t.ws, payload: { sheetId: doc, actorId: t.owner.id, revisionId: uuid(), restoredRevisionNumber: 1, newRevisionNumber: 2 } });
+        await enqueue(client, `test:${uuid()}`, {
+          type: 'sheet.restored',
+          workspaceId: t.ws,
+          payload: { sheetId: doc, actorId: t.owner.id, revisionId: uuid(), restoredRevisionNumber: 1, newRevisionNumber: 2 },
+        });
         throw new Error('business rule failed after enqueue');
       }),
     ).rejects.toThrow();
@@ -167,7 +187,10 @@ describe('transactional outbox', () => {
     await newWorker().drain();
     const ev = await eventRow(eventId);
     expect(ev).toMatchObject({ status: 'done', attempts: 1, last_error: null });
-    const { rows } = await pool.query('SELECT type, idempotency_key, actor_id FROM notifications WHERE user_id = $1 AND thread_id = $2', [t.viewer.id, threadId]);
+    const { rows } = await pool.query('SELECT type, idempotency_key, actor_id FROM notifications WHERE user_id = $1 AND thread_id = $2', [
+      t.viewer.id,
+      threadId,
+    ]);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ type: 'mention', actor_id: t.editor.id });
     expect(rows[0].idempotency_key).toMatch(/^mention:/);
@@ -310,7 +333,9 @@ describe('notifications API', () => {
   });
 
   it('preferences: mentions can be muted (audited); permission changes cannot', async () => {
-    const bad = await reader.client.req('PUT', '/api/v1/notifications/preferences', { items: [{ type: 'permission_change', inApp: false }] });
+    const bad = await reader.client.req('PUT', '/api/v1/notifications/preferences', {
+      items: [{ type: 'permission_change', inApp: false }],
+    });
     expect(bad.statusCode).toBe(400);
     const ok = await reader.client.req('PUT', '/api/v1/notifications/preferences', { items: [{ type: 'mention', inApp: false }] });
     expect(ok.statusCode).toBe(200);
@@ -318,7 +343,10 @@ describe('notifications API', () => {
     const { threadId } = await mentionEvent(t.editor.client, reader.user.id, 'muted');
     await newWorker().drain();
     expect(await countFor(reader.user.id, threadId)).toBe(0);
-    const audit = await pool.query(`SELECT metadata FROM audit_events WHERE action = 'notification.preferences_updated' AND actor_user_id = $1`, [reader.user.id]);
+    const audit = await pool.query(
+      `SELECT metadata FROM audit_events WHERE action = 'notification.preferences_updated' AND actor_user_id = $1`,
+      [reader.user.id],
+    );
     expect(audit.rows).toHaveLength(1);
     await reader.client.req('PUT', '/api/v1/notifications/preferences', { items: [{ type: 'mention', inApp: true }] });
   });
@@ -388,7 +416,10 @@ describe('live stream', () => {
     expect(await countFor(leaver.user.id, threadId)).toBe(0);
     // Their old workspace notifications are hidden from the list; the removal notice stays.
     const list = (await leaver.client.req('GET', '/api/v1/notifications')).json();
-    expect(list.items.map((n: { type: string; payload: { change: string } }) => `${n.type}:${n.payload.change}`)).toEqual(['permission_change:removed', 'permission_change:added']);
+    expect(list.items.map((n: { type: string; payload: { change: string } }) => `${n.type}:${n.payload.change}`)).toEqual([
+      'permission_change:removed',
+      'permission_change:added',
+    ]);
     // And they can no longer read comments there.
     expect((await leaver.client.req('GET', threadsUrl(t.ws, doc))).statusCode).toBe(404);
     s.close();

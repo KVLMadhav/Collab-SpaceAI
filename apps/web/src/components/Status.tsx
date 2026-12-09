@@ -18,8 +18,11 @@ export function errorMessage(error: unknown): string {
     if (error.status === 403) return 'You do not have permission to do that.';
     if (error.status === 404) return 'Not found, or you do not have access.';
     if (error.status === 429)
-      return error.retryAfter ? `Too many requests. Please wait ${error.retryAfter} seconds and try again.` : 'Too many requests. Please wait a moment and try again.';
-    if (error.code === 'STALE_VERSION') return 'Someone changed this since you opened it. Your input is kept: reload the latest version, then try again.';
+      return error.retryAfter
+        ? `Too many requests. Please wait ${error.retryAfter} seconds and try again.`
+        : 'Too many requests. Please wait a moment and try again.';
+    if (error.code === 'STALE_VERSION')
+      return 'Someone changed this since you opened it. Your input is kept: reload the latest version, then try again.';
     if (error.status === 400 || error.status === 409 || error.status === 413) return error.message;
     // AI assistant failures (disabled, timeout, provider trouble, bad model output) carry safe messages.
     if (error.code.startsWith('AI_')) return error.message;

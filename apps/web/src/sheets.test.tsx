@@ -40,10 +40,13 @@ function fakeServer(opts: { role?: WorkspaceRole; putStatus?: number; missing?: 
   }));
   const versions = new Map(sheets.map((s) => [s.id, 3]));
   const contents = new Map<string, unknown>(sheets.map((s) => [s.id, SHEET_CONTENT_REGISTRY[s.type].empty()]));
-  const live = installFakeCollab((sheetId) => {
-    const sh = sheets.find((x) => x.id === sheetId);
-    return sh && !opts.missing ? { type: sh.type, content: contents.get(sheetId) as never } : null;
-  }, { canEdit: (opts.role ?? 'EDITOR') !== 'VIEWER' });
+  const live = installFakeCollab(
+    (sheetId) => {
+      const sh = sheets.find((x) => x.id === sheetId);
+      return sh && !opts.missing ? { type: sh.type, content: contents.get(sheetId) as never } : null;
+    },
+    { canEdit: (opts.role ?? 'EDITOR') !== 'VIEWER' },
+  );
   const revision = (sheetId: string, n: number) => ({
     id: id(900 + n),
     number: n,
@@ -89,9 +92,11 @@ function fakeServer(opts: { role?: WorkspaceRole; putStatus?: number; missing?: 
       const url = String(input).replace('/api/v1', '');
       calls.push({ method, url, body });
       const path = url.split('?')[0]!;
-      if (path === `/workspaces/${W}`) return json(200, { id: W, name: 'Team', role: opts.role ?? 'EDITOR', memberCount: 2, createdAt: '', updatedAt: '' });
+      if (path === `/workspaces/${W}`)
+        return json(200, { id: W, name: 'Team', role: opts.role ?? 'EDITOR', memberCount: 2, createdAt: '', updatedAt: '' });
       if (path === `/workspaces/${W}/presence`) return json(200, { items: [] });
-      if (path === `/workspaces/${W}/members`) return json(200, { items: [{ userId: ME, email: 'me@x.test', displayName: 'Me', role: 'EDITOR', joinedAt: '' }] });
+      if (path === `/workspaces/${W}/members`)
+        return json(200, { items: [{ userId: ME, email: 'me@x.test', displayName: 'Me', role: 'EDITOR', joinedAt: '' }] });
       if (path === `/workspaces/${W}/sheets`) {
         const status = new URL(`http://x${url}`).searchParams.get('status') ?? 'ACTIVE';
         return json(200, { items: sheets.filter((s) => s.status === status), nextCursor: null });
@@ -100,17 +105,25 @@ function fakeServer(opts: { role?: WorkspaceRole; putStatus?: number; missing?: 
       if (!m) return err(404, 'NOT_FOUND', 'Route not found');
       const [, sheetId, rest = ''] = m as unknown as [string, string, string?];
       if (opts.missing || !sheets.some((s) => s.id === sheetId)) return err(404, 'NOT_FOUND', 'Sheet not found');
-      if (rest === '') return json(200, sheets.find((s) => s.id === sheetId));
+      if (rest === '')
+        return json(
+          200,
+          sheets.find((s) => s.id === sheetId),
+        );
       if (rest === '/content' && method === 'GET') return json(200, contentDto(sheetId));
       if (rest === '/content' && method === 'PUT') {
-        if (opts.putStatus === 409) return err(409, 'STALE_VERSION', 'This sheet changed', { currentVersion: 9, baseVersion: body.baseVersion });
-        if (body.baseVersion !== versions.get(sheetId)) return err(409, 'STALE_VERSION', 'stale', { currentVersion: versions.get(sheetId) });
+        if (opts.putStatus === 409)
+          return err(409, 'STALE_VERSION', 'This sheet changed', { currentVersion: 9, baseVersion: body.baseVersion });
+        if (body.baseVersion !== versions.get(sheetId))
+          return err(409, 'STALE_VERSION', 'stale', { currentVersion: versions.get(sheetId) });
         versions.set(sheetId, versions.get(sheetId)! + 1);
         contents.set(sheetId, body.content);
         return json(200, { ...contentDto(sheetId), unchanged: false, revisionsCreated: [] });
       }
-      if (rest === '/checkpoint' && method === 'POST') return json(200, { ...contentDto(sheetId), unchanged: false, revisionsCreated: [revision(sheetId, 3)] });
-      if (rest === '/links') return json(200, { outgoing: [], backlinks: [{ id: id(5), title: 'NOTE sheet', type: 'NOTE', status: 'ACTIVE' }] });
+      if (rest === '/checkpoint' && method === 'POST')
+        return json(200, { ...contentDto(sheetId), unchanged: false, revisionsCreated: [revision(sheetId, 3)] });
+      if (rest === '/links')
+        return json(200, { outgoing: [], backlinks: [{ id: id(5), title: 'NOTE sheet', type: 'NOTE', status: 'ACTIVE' }] });
       if (rest === '/revisions') return json(200, { items: [revision(sheetId, 2), revision(sheetId, 1)], nextCursor: null });
       const rev = /^\/revisions\/([^/]+)(\/compare|\/restore)?$/.exec(rest);
       if (rev) {
@@ -194,7 +207,9 @@ describe('sheet editors save validated content with stable IDs', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Add row' }));
     fireEvent.change(screen.getByLabelText('Row 1 Column 1'), { target: { value: '42' } });
     await allSaved();
-    const content = { content: serverContent<{ columns: { id: string; type: string }[]; rows: { cells: Record<string, unknown> }[] }>(srv, 2) };
+    const content = {
+      content: serverContent<{ columns: { id: string; type: string }[]; rows: { cells: Record<string, unknown> }[] }>(srv, 2),
+    };
     const col = content.content.columns[0]!;
     expect(col.type).toBe('number');
     expect(content.content.rows[0]!.cells[col.id]).toBe(42);
@@ -208,7 +223,10 @@ describe('sheet editors save validated content with stable IDs', () => {
     await userEvent.click(screen.getByRole('checkbox', { name: 'Me' }));
     fireEvent.change(screen.getByLabelText('Due'), { target: { value: '2027-01-15' } });
     await allSaved();
-    const board = serverContent<{ tasks: { assigneeIds: string[]; dueDate: string; columnId: string }[]; columns: { id: string }[] }>(srv, 3);
+    const board = serverContent<{ tasks: { assigneeIds: string[]; dueDate: string; columnId: string }[]; columns: { id: string }[] }>(
+      srv,
+      3,
+    );
     expect(board.tasks[0]).toMatchObject({ assigneeIds: [ME], dueDate: '2027-01-15', columnId: board.columns[0]!.id });
   });
 

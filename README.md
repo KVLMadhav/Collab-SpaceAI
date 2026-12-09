@@ -17,17 +17,17 @@ Day 5 report).
 
 ## Stack
 
-| Part | Choice | Why |
-| --- | --- | --- |
-| Monorepo | pnpm workspaces, TypeScript | One language and shared types front to back |
-| API | Node 22 + Fastify 5 (`apps/api`) | Fast, schema-first, good plugin ecosystem |
-| Validation | Zod schemas in `packages/shared` | Same rules in browser and server; also generates OpenAPI |
-| Database | PostgreSQL 16, plain SQL migrations | Constraints do real safety work (unique positions, same-workspace links) |
-| Cache / limits | Redis 7 | Rate limits, presence (TTL), pub/sub between API instances |
-| Real time | Yjs CRDT + WebSockets (`@fastify/websocket`) | Merges concurrent and offline edits; see Day 3 report |
-| Web | React 19 + Vite + React Router (`apps/web`) | Smallest real client |
-| AI | Postgres full text + `real[]` vectors, fake providers by default, Claude via `@anthropic-ai/sdk` (opt-in) | Search and permissions in one database; no paid calls unless enabled |
-| Passwords | Argon2id (`@node-rs/argon2`) | OWASP's first recommendation |
+| Part           | Choice                                                                                                    | Why                                                                      |
+| -------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Monorepo       | pnpm workspaces, TypeScript                                                                               | One language and shared types front to back                              |
+| API            | Node 22 + Fastify 5 (`apps/api`)                                                                          | Fast, schema-first, good plugin ecosystem                                |
+| Validation     | Zod schemas in `packages/shared`                                                                          | Same rules in browser and server; also generates OpenAPI                 |
+| Database       | PostgreSQL 16, plain SQL migrations                                                                       | Constraints do real safety work (unique positions, same-workspace links) |
+| Cache / limits | Redis 7                                                                                                   | Rate limits, presence (TTL), pub/sub between API instances               |
+| Real time      | Yjs CRDT + WebSockets (`@fastify/websocket`)                                                              | Merges concurrent and offline edits; see Day 3 report                    |
+| Web            | React 19 + Vite + React Router (`apps/web`)                                                               | Smallest real client                                                     |
+| AI             | Postgres full text + `real[]` vectors, fake providers by default, Claude via `@anthropic-ai/sdk` (opt-in) | Search and permissions in one database; no paid calls unless enabled     |
+| Passwords      | Argon2id (`@node-rs/argon2`)                                                                              | OWASP's first recommendation                                             |
 
 ## First run
 

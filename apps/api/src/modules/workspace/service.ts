@@ -35,8 +35,12 @@ const toWorkspace = (r: WorkspaceRow): WorkspaceDto => ({
 
 type WsCursor = { t: string; i: string };
 const isWsCursor = (v: unknown): v is WsCursor =>
-  !!v && typeof v === 'object' && typeof (v as WsCursor).t === 'string' && typeof (v as WsCursor).i === 'string' &&
-  /^[0-9a-f-]{36}$/.test((v as WsCursor).i) && !Number.isNaN(Date.parse((v as WsCursor).t));
+  !!v &&
+  typeof v === 'object' &&
+  typeof (v as WsCursor).t === 'string' &&
+  typeof (v as WsCursor).i === 'string' &&
+  /^[0-9a-f-]{36}$/.test((v as WsCursor).i) &&
+  !Number.isNaN(Date.parse((v as WsCursor).t));
 
 const WORKSPACE_SELECT = `
   SELECT w.id, w.name, m.role, w.created_at, w.updated_at,
@@ -71,7 +75,15 @@ type PermissionChange = 'added' | 'role_changed' | 'removed' | 'ownership_receiv
 
 export function createWorkspaceService(pool: pg.Pool, kicker: OutboxKicker = noKick) {
   /** Outbox event for a membership change, in the caller's transaction. */
-  function permissionEvent(client: pg.PoolClient, workspaceId: string, userId: string, actorId: string, change: PermissionChange, from: string | null, to: string | null) {
+  function permissionEvent(
+    client: pg.PoolClient,
+    workspaceId: string,
+    userId: string,
+    actorId: string,
+    change: PermissionChange,
+    from: string | null,
+    to: string | null,
+  ) {
     return enqueue(client, `member.${change}:${workspaceId}:${userId}:${randomUUID()}`, {
       type: 'member.permission_changed',
       workspaceId,
@@ -110,15 +122,12 @@ export function createWorkspaceService(pool: pg.Pool, kicker: OutboxKicker = noK
   return {
     async create(actor: Actor, name: string): Promise<WorkspaceDto> {
       return withTransaction(pool, async (client) => {
-        const { rows } = await client.query<{ id: string }>(
-          'INSERT INTO workspaces (name, created_by) VALUES ($1, $2) RETURNING id',
-          [name, actor.userId],
-        );
-        const id = rows[0]!.id;
-        await client.query(`INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'OWNER')`, [
-          id,
+        const { rows } = await client.query<{ id: string }>('INSERT INTO workspaces (name, created_by) VALUES ($1, $2) RETURNING id', [
+          name,
           actor.userId,
         ]);
+        const id = rows[0]!.id;
+        await client.query(`INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'OWNER')`, [id, actor.userId]);
         await recordAudit(client, {
           action: 'workspace.created',
           workspaceId: id,
@@ -141,10 +150,7 @@ export function createWorkspaceService(pool: pg.Pool, kicker: OutboxKicker = noK
         where = `WHERE (w.created_at, w.id) > (($3::timestamp) AT TIME ZONE 'UTC', $4::uuid)`;
         params.push(after.t, after.i);
       }
-      const { rows } = await pool.query<WorkspaceRow>(
-        `${WORKSPACE_SELECT} ${where} ORDER BY w.created_at, w.id LIMIT $2`,
-        params,
-      );
+      const { rows } = await pool.query<WorkspaceRow>(`${WORKSPACE_SELECT} ${where} ORDER BY w.created_at, w.id LIMIT $2`, params);
       const page = rows.slice(0, limit);
       const last = page[page.length - 1];
       return {
@@ -244,10 +250,11 @@ export function createWorkspaceService(pool: pg.Pool, kicker: OutboxKicker = noK
         if (currentRole === 'OWNER' && role !== 'OWNER' && (await ownerCount(client, workspaceId)) <= 1) {
           throw conflict('LAST_OWNER', 'A workspace must keep at least one owner');
         }
-        await client.query(
-          'UPDATE workspace_members SET role = $3, updated_at = now() WHERE workspace_id = $1 AND user_id = $2',
-          [workspaceId, targetUserId, role],
-        );
+        await client.query('UPDATE workspace_members SET role = $3, updated_at = now() WHERE workspace_id = $1 AND user_id = $2', [
+          workspaceId,
+          targetUserId,
+          role,
+        ]);
         await recordAudit(client, {
           action: 'member.role_changed',
           workspaceId,
@@ -266,12 +273,7 @@ export function createWorkspaceService(pool: pg.Pool, kicker: OutboxKicker = noK
     async removeMember(actor: Actor, workspaceId: string, targetUserId: string) {
       await withTransaction(pool, async (client) => {
         const leavingSelf = targetUserId === actor.userId;
-        const { role: actorRole } = await authorize(
-          client,
-          actor.userId,
-          workspaceId,
-          leavingSelf ? 'workspace.read' : 'members.manage',
-        );
+        const { role: actorRole } = await authorize(client, actor.userId, workspaceId, leavingSelf ? 'workspace.read' : 'members.manage');
         await lockMembers(client, workspaceId);
         const current = await client.query<{ role: WorkspaceRole }>(
           'SELECT role FROM workspace_members WHERE workspace_id = $1 AND user_id = $2',
@@ -283,10 +285,7 @@ export function createWorkspaceService(pool: pg.Pool, kicker: OutboxKicker = noK
         if (currentRole === 'OWNER' && (await ownerCount(client, workspaceId)) <= 1) {
           throw conflict('LAST_OWNER', 'A workspace must keep at least one owner');
         }
-        await client.query('DELETE FROM workspace_members WHERE workspace_id = $1 AND user_id = $2', [
-          workspaceId,
-          targetUserId,
-        ]);
+        await client.query('DELETE FROM workspace_members WHERE workspace_id = $1 AND user_id = $2', [workspaceId, targetUserId]);
         await recordAudit(client, {
           action: leavingSelf ? 'member.left' : 'member.removed',
           workspaceId,
@@ -319,8 +318,14 @@ export function createWorkspaceService(pool: pg.Pool, kicker: OutboxKicker = noK
         );
         const targetRole = current.rows[0]?.role;
         if (!targetRole) throw notFound('Member');
-        await client.query(`UPDATE workspace_members SET role = 'OWNER', updated_at = now() WHERE workspace_id = $1 AND user_id = $2`, [workspaceId, targetUserId]);
-        await client.query(`UPDATE workspace_members SET role = 'ADMIN', updated_at = now() WHERE workspace_id = $1 AND user_id = $2`, [workspaceId, actor.userId]);
+        await client.query(`UPDATE workspace_members SET role = 'OWNER', updated_at = now() WHERE workspace_id = $1 AND user_id = $2`, [
+          workspaceId,
+          targetUserId,
+        ]);
+        await client.query(`UPDATE workspace_members SET role = 'ADMIN', updated_at = now() WHERE workspace_id = $1 AND user_id = $2`, [
+          workspaceId,
+          actor.userId,
+        ]);
         await recordAudit(client, {
           action: 'workspace.ownership_transferred',
           workspaceId,
@@ -440,7 +445,8 @@ export function createWorkspaceService(pool: pg.Pool, kicker: OutboxKicker = noK
           requestId: actor.requestId,
           ip: actor.ip,
         });
-        if (inv.invited_by) await permissionEvent(client, inv.workspace_id, inv.invited_by, actor.userId, 'invitation_accepted', null, inv.role);
+        if (inv.invited_by)
+          await permissionEvent(client, inv.workspace_id, inv.invited_by, actor.userId, 'invitation_accepted', null, inv.role);
         return { workspaceId: inv.workspace_id, role: inv.role };
       });
       kicker.kick();
