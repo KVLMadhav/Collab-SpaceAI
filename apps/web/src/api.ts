@@ -1,4 +1,9 @@
 import type {
+  AiAnswerResponse,
+  AiDecisionsResponse,
+  AiSourceDto,
+  AiSummaryResponse,
+  AiTaskProposalsResponse,
   Anchor,
   AssignmentEventDto,
   InvitationDto,
@@ -79,7 +84,18 @@ export interface Page<T> {
   nextCursor: string | null;
 }
 
+const aiBase = (id: string) => `/workspaces/${id}/ai`;
+
 export const client = {
+  // Day 5: workspace-aware assistant (advisory; task proposals need explicit acceptance)
+  aiSearch: (id: string, q: string) => api<{ results: AiSourceDto[]; ranking: string }>('GET', `${aiBase(id)}/search?q=${encodeURIComponent(q)}`),
+  aiAsk: (id: string, question: string) => api<AiAnswerResponse>('POST', `${aiBase(id)}/ask`, { question }),
+  aiSummary: (id: string) => api<AiSummaryResponse>('POST', `${aiBase(id)}/summary`),
+  aiDecisions: (id: string) => api<AiDecisionsResponse>('POST', `${aiBase(id)}/decisions`),
+  aiProposeTasks: (id: string, focus?: string) => api<AiTaskProposalsResponse>('POST', `${aiBase(id)}/task-proposals`, focus ? { focus } : {}),
+  aiAcceptProposal: (id: string, proposalId: string, body: { sheetId: string; columnId: string; title?: string; assigneeIds: string[]; dueDate?: string | null }) =>
+    api<{ taskId: string; sheetId: string; created: boolean }>('POST', `${aiBase(id)}/task-proposals/${proposalId}/accept`, body),
+  aiDismissProposal: (id: string, proposalId: string) => api<void>('POST', `${aiBase(id)}/task-proposals/${proposalId}/dismiss`),
   me: () => api<{ user: UserDto }>('GET', '/auth/me'),
   login: (email: string, password: string) => api<{ user: UserDto }>('POST', '/auth/login', { email, password }),
   signup: (email: string, password: string, displayName: string) =>

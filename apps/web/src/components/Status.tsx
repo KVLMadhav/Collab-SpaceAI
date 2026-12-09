@@ -19,6 +19,8 @@ export function ErrorState({ error }: { error: unknown }) {
     if (error.status === 404) return <Status kind="error">Not found, or you do not have access.</Status>;
     if (error.status === 400 || error.status === 409 || error.status === 429)
       return <Status kind="error">{error.message}</Status>;
+    // AI assistant failures (disabled, timeout, provider trouble, bad model output) carry safe messages.
+    if (error.code.startsWith('AI_')) return <Status kind="error">{error.message}</Status>;
     if (error.status === 0) return <Status kind="error">Cannot reach the server. Check that the API is running.</Status>;
     return <Status kind="error">Something went wrong on the server. Please try again.</Status>;
   }

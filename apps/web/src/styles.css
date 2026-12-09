@@ -104,3 +104,15 @@ input.narrow { width: 80px !important; }
 .mention-options li[aria-selected='true'] { background: #e8eefc; }
 .invitation-list li { margin: 4px 0; }
 .members-table { margin: 8px 0; }
+
+/* Day 5: assistant */
+.assistant .ai-ask { display: flex; gap: 8px; align-items: center; margin: 12px 0; flex-wrap: wrap; }
+.assistant .ai-ask input { flex: 1; min-width: 240px; }
+.ai-answer { margin-top: 12px; }
+.ai-ref { margin-left: 2px; font-size: 0.85em; }
+.ai-sources blockquote { margin: 4px 0 8px 16px; }
+.ai-basis { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+.badge { display: inline-block; font-size: 12px; padding: 1px 6px; border-radius: 10px; background: #eef; color: #224; }
+.badge-warn { background: #fff3cd; color: #5c4400; }
+.ai-proposals li { margin-bottom: 10px; }
+.dialog label { display: block; margin: 6px 0; }

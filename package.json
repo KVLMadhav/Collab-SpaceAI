@@ -20,7 +20,9 @@
     "test:e2e:day3": "node apps/web/e2e/day3.mjs",
     "load:collab": "node apps/api/scripts/load-collab.mjs",
     "worker": "pnpm --filter @collab/api worker",
-    "test:e2e:day4": "node apps/web/e2e/day4.mjs"
+    "test:e2e:day4": "node apps/web/e2e/day4.mjs",
+    "test:e2e:day5": "node apps/web/e2e/day5.mjs",
+    "eval:ai": "AI_EVAL_OUT=eval/day5-results-fake.json pnpm --filter @collab/api exec vitest run test/ai-eval.test.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -74,6 +74,8 @@ export function SheetPage() {
   const focusThread = search.get('thread');
   const showComments = search.get('comments') === '1' || !!focusThread;
   const [focusedItem, setFocusedItem] = useState<string | null>(null);
+  // Day 5: assistant source links point at `?item=<stable item id>`; scroll to it and highlight it.
+  const targetItem = search.get('item');
   const sheet = useLoad(() => client.sheet(workspaceId, sheetId), [workspaceId, sheetId]);
   // Sheet pickers and link rendering need every sheet, archived included.
   const all = useLoad(
@@ -89,6 +91,19 @@ export function SheetPage() {
   const [savedVersion, setSavedVersion] = useState<string | null>(null);
   const [historyKey, setHistoryKey] = useState(0);
 
+  const contentReady = live.content !== null;
+  const validTarget = !!targetItem && /^[0-9a-f-]{36}$/i.test(targetItem);
+  useEffect(() => {
+    if (!validTarget || !contentReady) return;
+    // The editor may render a moment after the content arrives: retry briefly.
+    let tries = 0;
+    const timer = setInterval(() => {
+      const el = document.querySelector<HTMLElement>(`[data-item-id="${targetItem}"]`);
+      if (el || ++tries > 20) clearInterval(timer);
+      el?.scrollIntoView?.({ block: 'center' });
+    }, 100);
+    return () => clearInterval(timer);
+  }, [targetItem, validTarget, contentReady]);
   // Development-only hook for the two-browser test: read what this client currently shows.
   useEffect(() => {
     if (!import.meta.env.DEV || !live.provider) return;
@@ -265,6 +280,7 @@ export function SheetPage() {
         )}
         {live.problems.length > 0 && canEdit && <Status kind="info">Will be fixed when saved: {live.problems[0]}</Status>}
         <style>{focusCss(live.peers)}</style>
+        {validTarget && <style>{`[data-item-id="${targetItem}"]{outline:3px solid #f0b400;outline-offset:2px}`}</style>}
         <div onFocusCapture={onFocusItem} onBlurCapture={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && live.setFocus(null)}>
           {editor()}
         </div>
