@@ -4,6 +4,7 @@ import { AuthPage } from './pages/AuthPage.tsx';
 import { WorkspacesPage } from './pages/WorkspacesPage.tsx';
 import { WorkspaceOverview, WorkspacePage } from './pages/WorkspacePage.tsx';
 import { SheetPage } from './pages/SheetPage.tsx';
+import { AssistantPage } from './pages/AssistantPage.tsx';
 import { InvitePage, MembersPage, NotificationSettingsPage } from './pages/MembersPage.tsx';
 import { NotificationBell } from './components/NotificationBell.tsx';
 
@@ -40,6 +41,7 @@ export function App() {
         <Route index element={<WorkspaceOverview />} />
         <Route path="s/:sheetId" element={<SheetRoute />} />
         <Route path="members" element={<MembersPage />} />
+        <Route path="assistant" element={<AssistantPage />} />
       </Route>
       <Route path="/invite" element={<Protected><Shell><InvitePage /></Shell></Protected>} />
       <Route path="/settings/notifications" element={<Protected><Shell><NotificationSettingsPage /></Shell></Protected>} />

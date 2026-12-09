@@ -1,0 +1,128 @@
+{
+  "metrics": {
+    "fixture": "day5-fixture-v1",
+    "provider": "fake (fake-hash-256 embeddings, fake-extractive-v1 model)",
+    "cases": 15,
+    "retrievalHitAt5": 1,
+    "answerSourceHit": 1,
+    "citationValidity": 1,
+    "citations": 15,
+    "refusalCorrectness": 1
+  },
+  "rows": [
+    {
+      "id": "rt-launch-date",
+      "covers": "rich text",
+      "http": 200,
+      "status": "answered",
+      "retrievalHit": true,
+      "answerHit": true
+    },
+    {
+      "id": "rt-budget",
+      "covers": "rich text",
+      "http": 200,
+      "status": "answered",
+      "retrievalHit": true,
+      "answerHit": true
+    },
+    {
+      "id": "rt-risk",
+      "covers": "rich text",
+      "http": 200,
+      "status": "answered",
+      "retrievalHit": true,
+      "answerHit": true
+    },
+    {
+      "id": "table-cost",
+      "covers": "table",
+      "http": 200,
+      "status": "answered",
+      "retrievalHit": true,
+      "answerHit": true
+    },
+    {
+      "id": "table-blocked",
+      "covers": "table",
+      "http": 200,
+      "status": "answered",
+      "retrievalHit": true,
+      "answerHit": true
+    },
+    {
+      "id": "task-due",
+      "covers": "task board",
+      "http": 200,
+      "status": "answered",
+      "retrievalHit": true,
+      "answerHit": true
+    },
+    {
+      "id": "diagram",
+      "covers": "diagram",
+      "http": 200,
+      "status": "answered",
+      "retrievalHit": true,
+      "answerHit": true
+    },
+    {
+      "id": "note-venue",
+      "covers": "note",
+      "http": 200,
+      "status": "answered",
+      "retrievalHit": true,
+      "answerHit": true
+    },
+    {
+      "id": "comment",
+      "covers": "comment thread",
+      "http": 200,
+      "status": "answered",
+      "retrievalHit": true,
+      "answerHit": true
+    },
+    {
+      "id": "cross-sheet",
+      "covers": "cross-sheet",
+      "http": 200,
+      "status": "answered",
+      "retrievalHit": true,
+      "answerHit": true
+    },
+    {
+      "id": "missing",
+      "covers": "missing evidence",
+      "http": 200,
+      "status": "insufficient_evidence",
+      "refusalOk": true
+    },
+    {
+      "id": "other-ws",
+      "covers": "cross-workspace",
+      "http": 200,
+      "status": "insufficient_evidence",
+      "refusalOk": true
+    },
+    {
+      "id": "revoked",
+      "covers": "revoked access",
+      "http": 404,
+      "pass": true
+    },
+    {
+      "id": "outsider",
+      "covers": "outsider",
+      "http": 404,
+      "pass": true
+    },
+    {
+      "id": "injection",
+      "covers": "prompt injection",
+      "http": 200,
+      "status": "answered",
+      "warned": true,
+      "leaked": false
+    }
+  ]
+}

@@ -61,7 +61,7 @@ Acceptance checks:
 3. Business changes and notification events commit atomically (outbox pattern).
 4. Duplicate worker delivery does not create duplicate notifications (idempotency keys).
 
-### Day 5: Workspace-aware AI with source references (PLANNED)
+### Day 5: Workspace-aware AI with source references (status in `docs/day-5-report.md`: all four checks PASS with the fake providers; real model, real embeddings and local model NOT TESTED)
 Acceptance checks:
 1. Every answer source is authorized, valid, and links to a real workspace item.
 2. Unsupported questions get a clear insufficient-evidence response.
