@@ -175,7 +175,7 @@ try {
   // Focus view on a common laptop screen (1366x768): sidebar hidden, way back and save status stay visible.
   await A.getByRole('button', { name: 'Focus view' }).click();
   await A.waitForURL(/focus=1/);
-  assert.equal(await A.getByRole('navigation', { name: 'Workspace and sheets' }).count(), 0);
+  await A.getByRole('navigation', { name: 'Workspace and sheets' }).waitFor({ state: 'detached' });
   await A.mouse.wheel(0, 3000);
   await sleep(200);
   for (const loc of [

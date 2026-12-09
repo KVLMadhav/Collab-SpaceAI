@@ -101,10 +101,10 @@ services:
       api: { condition: service_healthy }
     restart: unless-stopped
 
-# Only needed behind a TLS-intercepting proxy: EXTRA_CA_CERT=/path/to/ca.pem (empty file otherwise).
+# Only needed behind a TLS-intercepting proxy: EXTRA_CA_CERT=/path/to/ca.pem (an empty file otherwise).
 secrets:
   extra_ca:
-    file: ${EXTRA_CA_CERT:-/dev/null}
+    file: ${EXTRA_CA_CERT:-./docker/no-extra-ca.pem}
 
 volumes:
   pgdata:
