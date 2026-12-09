@@ -66,7 +66,9 @@ export const TEXT_MARKS = ['bold', 'italic', 'underline', 'strike', 'code'] as c
 export type TextMark = (typeof TEXT_MARKS)[number];
 
 export const linkSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('url'), href: z.string().max(2048).refine(isSafeUrl, 'Only http, https and mailto links are allowed') }).strict(),
+  z
+    .object({ kind: z.literal('url'), href: z.string().max(2048).refine(isSafeUrl, 'Only http, https and mailto links are allowed') })
+    .strict(),
   z.object({ kind: z.literal('sheet'), sheetId }).strict(),
 ]);
 export type ContentLink = z.infer<typeof linkSchema>;
@@ -100,7 +102,15 @@ export const richTextBlockSchema = z.discriminatedUnion('type', [
   z.object({ id: itemId, type: z.literal('numbered_list_item'), indent, spans }).strict(),
   z.object({ id: itemId, type: z.literal('quote'), spans }).strict(),
   z
-    .object({ id: itemId, type: z.literal('code'), language: z.string().max(40).regex(/^[A-Za-z0-9+#._-]*$/), text: z.string().max(50_000) })
+    .object({
+      id: itemId,
+      type: z.literal('code'),
+      language: z
+        .string()
+        .max(40)
+        .regex(/^[A-Za-z0-9+#._-]*$/),
+      text: z.string().max(50_000),
+    })
     .strict(),
   z.object({ id: itemId, type: z.literal('divider') }).strict(),
 ]);
@@ -123,7 +133,10 @@ export const tableColumnSchema = z
     id: itemId,
     name: z.string().trim().min(1).max(200),
     type: z.enum(COLUMN_TYPES),
-    options: z.array(z.object({ id: itemId, label: z.string().trim().min(1).max(100) }).strict()).max(100).optional(),
+    options: z
+      .array(z.object({ id: itemId, label: z.string().trim().min(1).max(100) }).strict())
+      .max(100)
+      .optional(),
   })
   .strict();
 export type TableColumn = z.infer<typeof tableColumnSchema>;
@@ -178,7 +191,11 @@ export const tableContentV2 = z
         const col = byId.get(colId);
         if (!col) ctx.addIssue({ code: 'custom', message: `Cell refers to unknown column ${colId}`, path: ['rows', r, 'cells', colId] });
         else if (!cellFits(col, value)) {
-          ctx.addIssue({ code: 'custom', message: `Value does not fit ${col.type} column "${col.name}"`, path: ['rows', r, 'cells', colId] });
+          ctx.addIssue({
+            code: 'custom',
+            message: `Value does not fit ${col.type} column "${col.name}"`,
+            path: ['rows', r, 'cells', colId],
+          });
         }
       }
     });
@@ -337,7 +354,9 @@ const v1 = {
   DIAGRAM: z
     .object({
       schemaVersion: z.literal(1),
-      nodes: z.array(z.object({ id: itemId, label: z.string().max(500), x: z.number().finite(), y: z.number().finite() }).strict()).max(5_000),
+      nodes: z
+        .array(z.object({ id: itemId, label: z.string().max(500), x: z.number().finite(), y: z.number().finite() }).strict())
+        .max(5_000),
       edges: z.array(z.object({ id: itemId, from: itemId, to: itemId }).strict()).max(10_000),
     })
     .strict(),
@@ -501,7 +520,6 @@ export function diffContent(type: SheetType, from: SheetContent, to: SheetConten
   const fields = new Set([...Object.keys(a), ...Object.keys(b)].filter((k) => !COLLECTIONS[type].includes(k)));
   const fieldsChanged = [...fields].filter((k) => canonicalJson(a[k]) !== canonicalJson(b[k])).sort();
   const identical =
-    fieldsChanged.length === 0 &&
-    collections.every((c) => !c.added.length && !c.removed.length && !c.changed.length && !c.reordered);
+    fieldsChanged.length === 0 && collections.every((c) => !c.added.length && !c.removed.length && !c.changed.length && !c.reordered);
   return { identical, collections, fieldsChanged };
 }

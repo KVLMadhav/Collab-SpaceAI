@@ -50,7 +50,10 @@ const SELECT = `SELECT n.id::text, n.type, n.workspace_id, n.sheet_id, n.thread_
 
 export function createNotificationService(pool: pg.Pool) {
   async function unreadCount(db: Queryable, userId: string): Promise<number> {
-    const { rows } = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM notifications n WHERE ${VISIBLE} AND n.read_at IS NULL`, [userId]);
+    const { rows } = await db.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM notifications n WHERE ${VISIBLE} AND n.read_at IS NULL`,
+      [userId],
+    );
     return rows[0]!.n;
   }
 
@@ -82,17 +85,26 @@ export function createNotificationService(pool: pg.Pool) {
 
     /** Replay after a reconnect: everything newer than `afterId`, oldest first, bounded. */
     async since(userId: string, afterId: string, limit = 200): Promise<NotificationDto[]> {
-      const { rows } = await pool.query<Row>(`${SELECT} WHERE ${VISIBLE} AND n.id > $2::bigint ORDER BY n.id ASC LIMIT $3`, [userId, afterId, limit]);
+      const { rows } = await pool.query<Row>(`${SELECT} WHERE ${VISIBLE} AND n.id > $2::bigint ORDER BY n.id ASC LIMIT $3`, [
+        userId,
+        afterId,
+        limit,
+      ]);
       return rows.map(toDto);
     },
 
     async latestId(userId: string): Promise<string> {
-      const { rows } = await pool.query<{ id: string | null }>('SELECT max(id)::text AS id FROM notifications WHERE user_id = $1', [userId]);
+      const { rows } = await pool.query<{ id: string | null }>('SELECT max(id)::text AS id FROM notifications WHERE user_id = $1', [
+        userId,
+      ]);
       return rows[0]?.id ?? '0';
     },
 
     async markRead(userId: string, ids: string[]) {
-      await pool.query('UPDATE notifications SET read_at = now() WHERE user_id = $1 AND id = ANY($2::bigint[]) AND read_at IS NULL', [userId, ids]);
+      await pool.query('UPDATE notifications SET read_at = now() WHERE user_id = $1 AND id = ANY($2::bigint[]) AND read_at IS NULL', [
+        userId,
+        ids,
+      ]);
       return { unreadCount: await unreadCount(pool, userId) };
     },
 

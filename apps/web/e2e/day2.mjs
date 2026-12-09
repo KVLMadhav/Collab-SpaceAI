@@ -22,7 +22,10 @@ try {
   await page.getByRole('button', { name: /create workspace/i }).click();
   await page.getByRole('heading', { name: 'Day 2 Team', exact: true }).waitFor();
 
-  for (const [type, title] of [['Table', 'Budget'], ['Rich text', 'Plan']]) {
+  for (const [type, title] of [
+    ['Table', 'Budget'],
+    ['Rich text', 'Plan'],
+  ]) {
     await page.getByLabel('Type').selectOption({ label: type });
     await page.getByLabel('Title', { exact: true }).fill(title);
     await page.getByRole('button', { name: 'Add sheet' }).click();
@@ -66,7 +69,10 @@ try {
   assert.equal(await page.getByLabel('Block 1 text').inputValue(), 'Launch **Friday**');
   const items = await page.locator('.revision-list li').allTextContents();
   assert.ok(items[0].includes('Restored'), `newest revision should be the restore: ${items[0]}`);
-  assert.ok(items.some((t) => t.includes('First draft')), 'the checkpoint is still in history');
+  assert.ok(
+    items.some((t) => t.includes('First draft')),
+    'the checkpoint is still in history',
+  );
   step('history preview + confirmed restore brings old content back as a new revision; history kept');
 
   await page.getByRole('button', { name: 'Focus view' }).click();
@@ -97,7 +103,10 @@ try {
   step('two tabs on the same sheet merge live (no stale-save conflict since Day 3)');
 
   await a.goto(planUrl.replace(/s\/[0-9a-f-]+/, 's/00000000-0000-4000-8000-000000000000'));
-  await a.getByRole('alert').getByText(/not found, or you do not have access/i).waitFor();
+  await a
+    .getByRole('alert')
+    .getByText(/not found, or you do not have access/i)
+    .waitFor();
   await a.getByRole('link', { name: /Workspace overview/ }).waitFor();
   step('a guessed sheet ID shows the not-found state with a way back');
 } finally {

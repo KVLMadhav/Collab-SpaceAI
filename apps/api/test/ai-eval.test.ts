@@ -30,10 +30,13 @@ let pool: pg.Pool;
 let t: Awaited<ReturnType<typeof seedAiWorkspace>>;
 
 beforeAll(async () => {
-  ctx = await createTestApp({ ...DAY4_TEST_ENV, OUTBOX_WORKER_ENABLED: 'false', AI_INDEXER_ENABLED: 'false', AI_RATE_LIMIT_PER_MINUTE: '1000' }, {
-    embedder: new FakeEmbeddingProvider(256),
-    chat: new FakeChatProvider(),
-  });
+  ctx = await createTestApp(
+    { ...DAY4_TEST_ENV, OUTBOX_WORKER_ENABLED: 'false', AI_INDEXER_ENABLED: 'false', AI_RATE_LIMIT_PER_MINUTE: '1000' },
+    {
+      embedder: new FakeEmbeddingProvider(256),
+      chat: new FakeChatProvider(),
+    },
+  );
   pool = new pg.Pool({ connectionString: TEST_DATABASE_URL });
   t = await seedAiWorkspace(ctx.app, 'eval');
   await ctx.app.aiIndexer.runOnce();
@@ -55,7 +58,13 @@ describe('AI evaluation set v1 (fake providers)', () => {
       return s.sourceType === 'comment_thread' ? [`${k}:thread`, `${k}:*`] : [`${k}:${s.itemId}`, `${k}:*`];
     };
     const rows: Array<Record<string, unknown>> = [];
-    let retrievalCases = 0, retrievalHits = 0, answerHits = 0, citations = 0, validCitations = 0, refusalCases = 0, refusalOk = 0;
+    let retrievalCases = 0,
+      retrievalHits = 0,
+      answerHits = 0,
+      citations = 0,
+      validCitations = 0,
+      refusalCases = 0,
+      refusalOk = 0;
     for (const c of EVAL_CASES) {
       const who = c.as === 'viewer' ? t.viewer.client : c.as === 'outsider' ? t.outsider.client : removed.client;
       const search = await who.req('GET', `/api/v1/workspaces/${t.ws}/ai/search?q=${encodeURIComponent(c.question)}&limit=5`);

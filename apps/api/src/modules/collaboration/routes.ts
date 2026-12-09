@@ -46,7 +46,10 @@ export function collaborationRoutes(hub: CollabHub) {
 
     r.get(
       '/workspaces/:workspaceId/presence',
-      { preHandler: app.requireAuth, schema: { tags: ['collaboration'], params: workspaceParams, response: { 200: workspacePresenceDto } } },
+      {
+        preHandler: app.requireAuth,
+        schema: { tags: ['collaboration'], params: workspaceParams, response: { 200: workspacePresenceDto } },
+      },
       async (req) => ({ items: await hub.presence(actorOf(req), req.params.workspaceId) }),
     );
 

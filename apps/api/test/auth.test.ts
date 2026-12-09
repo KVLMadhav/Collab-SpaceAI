@@ -28,10 +28,9 @@ describe('signup and login', () => {
     const user = await pool.query('SELECT password_hash FROM users WHERE email = $1', [email]);
     expect(user.rows[0].password_hash).toMatch(/^\$argon2id\$/);
     const refresh = res.cookies.find((c) => c.name === 'csa_refresh')!.value;
-    const session = await pool.query(
-      `SELECT count(*)::int AS n FROM sessions WHERE refresh_token_hash = sha256(convert_to($1, 'UTF8'))`,
-      [refresh],
-    );
+    const session = await pool.query(`SELECT count(*)::int AS n FROM sessions WHERE refresh_token_hash = sha256(convert_to($1, 'UTF8'))`, [
+      refresh,
+    ]);
     expect(session.rows[0].n).toBe(1); // stored as a hash, found by hashing
     const plain = await pool.query(`SELECT count(*)::int AS n FROM sessions WHERE encode(refresh_token_hash, 'escape') = $1`, [refresh]);
     expect(plain.rows[0].n).toBe(0);

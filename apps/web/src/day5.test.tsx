@@ -55,7 +55,9 @@ function stub(routes: Record<string, unknown>, calls: Array<{ url: string; metho
     vi.fn(async (url: string, init?: RequestInit) => {
       calls.push({ url, method: init?.method ?? 'GET', body: init?.body ? JSON.parse(String(init.body)) : undefined });
       const key = Object.keys(routes).find((k) => url.includes(k));
-      return new Response(key && routes[key] !== null ? JSON.stringify(routes[key]) : null, { status: key ? (routes[key] === null ? 204 : 200) : 404 });
+      return new Response(key && routes[key] !== null ? JSON.stringify(routes[key]) : null, {
+        status: key ? (routes[key] === null ? 204 : 200) : 404,
+      });
     }),
   );
   return calls;
@@ -63,7 +65,14 @@ function stub(routes: Record<string, unknown>, calls: Array<{ url: string; metho
 
 describe('Assistant: ask', () => {
   it('shows each claim with numbered source links to the item, and labels freshness and the fake provider', async () => {
-    const answer: AiAnswerResponse = { ...meta, basis: 'includes_older_version', status: 'answered', answer: 'x', claims: [{ text: 'Hosting costs 1800 euros a month.', sources: ['S1'] }], sources: [source] };
+    const answer: AiAnswerResponse = {
+      ...meta,
+      basis: 'includes_older_version',
+      status: 'answered',
+      answer: 'x',
+      claims: [{ text: 'Hosting costs 1800 euros a month.', sources: ['S1'] }],
+      sources: [source],
+    };
     const calls = stub({ '/ai/ask': answer });
     renderAt('VIEWER');
     await userEvent.type(screen.getByLabelText('Question'), 'What does hosting cost?');
@@ -76,7 +85,16 @@ describe('Assistant: ask', () => {
   });
 
   it('shows the insufficient-evidence message without sources', async () => {
-    stub({ '/ai/ask': { ...meta, basis: 'no_source', status: 'insufficient_evidence', answer: 'There is not enough evidence in this workspace that you can access to answer that.', claims: [], sources: [] } });
+    stub({
+      '/ai/ask': {
+        ...meta,
+        basis: 'no_source',
+        status: 'insufficient_evidence',
+        answer: 'There is not enough evidence in this workspace that you can access to answer that.',
+        claims: [],
+        sources: [],
+      },
+    });
     renderAt('VIEWER');
     await userEvent.type(screen.getByLabelText('Question'), 'CEO salary?');
     await userEvent.click(screen.getByRole('button', { name: 'Ask' }));
@@ -91,7 +109,18 @@ describe('Assistant: task suggestions', () => {
     basis: 'live',
     sources: [{ ...source, freshness: 'live' }],
     proposals: [
-      { id: '99999999-9999-4999-8999-999999999999', title: 'Send the pricing survey', description: 'd', ownerSuggestion: { userId: owner, name: 'Ann' }, dueDate: '2027-01-20', dueDateBasis: 'stated', confidence: 0.9, sources: ['S1'], status: 'proposed', requiresConfirmation: true },
+      {
+        id: '99999999-9999-4999-8999-999999999999',
+        title: 'Send the pricing survey',
+        description: 'd',
+        ownerSuggestion: { userId: owner, name: 'Ann' },
+        dueDate: '2027-01-20',
+        dueDateBasis: 'stated',
+        confidence: 0.9,
+        sources: ['S1'],
+        status: 'proposed',
+        requiresConfirmation: true,
+      },
     ],
   };
 
@@ -99,7 +128,9 @@ describe('Assistant: task suggestions', () => {
     const calls = stub({
       '/ai/task-proposals/99999999-9999-4999-8999-999999999999/accept': { taskId: 'x', sheetId: board, created: true },
       '/ai/task-proposals': proposals,
-      [`/sheets/${board}/content`]: { content: { schemaVersion: 2, columns: [{ id: col, name: 'To do', category: 'todo' }], labels: [], tasks: [] } },
+      [`/sheets/${board}/content`]: {
+        content: { schemaVersion: 2, columns: [{ id: col, name: 'To do', category: 'todo' }], labels: [], tasks: [] },
+      },
     });
     renderAt('EDITOR');
     await userEvent.click(screen.getByRole('tab', { name: 'Task suggestions' }));

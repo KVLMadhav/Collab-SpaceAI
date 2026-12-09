@@ -1,4 +1,11 @@
-# Local PostgreSQL + Redis for development. Credentials here are local-only examples.
+# Local containers for Collab Space AI. Credentials here are local-only examples; nothing secret is committed.
+#
+#   Data services only (for `pnpm dev:api` / `pnpm dev:web` on the host):
+#     docker compose up -d postgres redis
+#   Whole stack (migrations, API, worker, web on http://localhost:8080):
+#     JWT_SECRET=$(openssl rand -hex 32) docker compose --profile app up -d --build --wait
+#   Reset everything, including the database volume:
+#     docker compose --profile app down -v
 services:
   postgres:
     image: postgres:16
@@ -6,16 +13,99 @@ services:
       POSTGRES_USER: collab
       POSTGRES_PASSWORD: collab_local_dev
       POSTGRES_DB: collab_space
-    ports: ["5432:5432"]
+    ports: ['127.0.0.1:${PG_PORT:-5432}:5432']
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./scripts/create-test-db.sql:/docker-entrypoint-initdb.d/10-test-db.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U collab"]
+      test: ['CMD-SHELL', 'pg_isready -U collab -d collab_space']
       interval: 5s
       retries: 10
+    stop_grace_period: 30s
   redis:
     image: redis:7
-    ports: ["6379:6379"]
+    command: ['redis-server', '--appendonly', 'yes']
+    ports: ['127.0.0.1:${REDIS_PORT:-6379}:6379']
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      retries: 10
+
+  # One-shot: applies pending migrations, then exits. The API and worker start only after it succeeds,
+  # so two API containers never race to migrate.
+  migrate:
+    profiles: [app]
+    build: { context: ., target: api, secrets: [extra_ca] }
+    image: collab-space-ai/api:local
+    command: ['node', '--import', 'tsx', 'src/db/migrate-cli.ts']
+    environment: &api-env
+      NODE_ENV: production
+      DATABASE_URL: postgres://collab:collab_local_dev@postgres:5432/collab_space
+      REDIS_URL: redis://redis:6379
+      # Required (32+ chars). The API refuses to start without it; nothing is defaulted.
+      JWT_SECRET: ${JWT_SECRET:-}
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:8080}
+      # Browsers accept Secure cookies on http://localhost; any other host needs HTTPS in front.
+      COOKIE_SECURE: 'true'
+      # nginx reaches the API over the private compose network (the API port is not published), so
+      # forwarded client addresses are believed only from private-range peers.
+      TRUST_PROXY: uniquelocal
+      LOG_LEVEL: info
+      AI_CHAT_PROVIDER: ${AI_CHAT_PROVIDER:-fake}
+      AI_EMBEDDING_PROVIDER: ${AI_EMBEDDING_PROVIDER:-fake}
+      AI_REAL_CALLS_ENABLED: ${AI_REAL_CALLS_ENABLED:-false}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: 'no'
+
+  api:
+    profiles: [app]
+    # Same image as migrate; listing the build here too means a fresh machine builds instead of pulling.
+    build: { context: ., target: api, secrets: [extra_ca] }
+    image: collab-space-ai/api:local
+    environment:
+      <<: *api-env
+      # The worker container runs the outbox worker; the API keeps its in-process AI indexer.
+      OUTBOX_WORKER_ENABLED: 'false'
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    init: true
+    stop_grace_period: 20s
+    restart: unless-stopped
+
+  worker:
+    profiles: [app]
+    build: { context: ., target: api, secrets: [extra_ca] }
+    image: collab-space-ai/api:local
+    command: ['node', '--import', 'tsx', 'src/worker.ts']
+    environment: *api-env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    # The worker has no HTTP port, so the image's HTTP health check does not apply.
+    healthcheck: { disable: true }
+    init: true
+    stop_grace_period: 20s
+    restart: unless-stopped
+
+  web:
+    profiles: [app]
+    build: { context: ., target: web, secrets: [extra_ca] }
+    image: collab-space-ai/web:local
+    ports: ['127.0.0.1:${WEB_PORT:-8080}:8080']
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
+
+# Only needed behind a TLS-intercepting proxy: EXTRA_CA_CERT=/path/to/ca.pem (an empty file otherwise).
+secrets:
+  extra_ca:
+    file: ${EXTRA_CA_CERT:-./docker/no-extra-ca.pem}
+
 volumes:
   pgdata:
+  redisdata:

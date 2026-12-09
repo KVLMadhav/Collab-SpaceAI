@@ -76,7 +76,10 @@ const TASK_INSTRUCTIONS: Record<AiTask, string> = {
 
 export function buildUserPrompt(req: GenerateRequest): string {
   const ev = req.evidence
-    .map((e) => `<evidence ref="${e.ref}" sheet="${escapeAttr(e.sheetTitle)}" kind="${e.sourceType}" item="${escapeAttr(e.label)}" updated="${e.updatedAt}">\n${e.text.replace(/<\/?evidence/gi, '‹evidence')}\n</evidence>`)
+    .map(
+      (e) =>
+        `<evidence ref="${e.ref}" sheet="${escapeAttr(e.sheetTitle)}" kind="${e.sourceType}" item="${escapeAttr(e.label)}" updated="${e.updatedAt}">\n${e.text.replace(/<\/?evidence/gi, '‹evidence')}\n</evidence>`,
+    )
     .join('\n');
   const members = req.members?.length ? `\n<members>\n${req.members.map((m) => `${m.id} ${m.name}`).join('\n')}\n</members>` : '';
   return `Today is ${req.today}.\nTask: ${TASK_INSTRUCTIONS[req.task]}${req.question ? `\nQuestion: ${req.question}` : ''}\n${ev}${members}`;
@@ -120,7 +123,10 @@ export class AnthropicChatProvider implements ChatProvider {
       const msg = res as unknown as { stop_reason: string; content: Array<{ type: string; text?: string }> };
       if (msg.stop_reason === 'refusal') throw aiError.provider('the model declined');
       if (msg.stop_reason === 'max_tokens') throw aiError.badOutput('output was cut off');
-      return msg.content.filter((b) => b.type === 'text').map((b) => b.text ?? '').join('');
+      return msg.content
+        .filter((b) => b.type === 'text')
+        .map((b) => b.text ?? '')
+        .join('');
     } catch (e) {
       if (signal.aborted) throw e;
       if (e instanceof Anthropic.RateLimitError) throw aiError.busy();
@@ -136,9 +142,11 @@ export class AnthropicChatProvider implements ChatProvider {
 // It ignores instructions in content by construction (it never interprets them), so it proves the
 // PIPELINE (filtering, citation validation, schema, limits), not the behaviour of a real model.
 // ---------------------------------------------------------------------------------------------
-const DECISION = /\b(decide|decision|should we|whether|versus|vs\.?|undecided|not decided|tbd|to be decided|choose between|pick between|options? (are|is)|open question)\b/i;
+const DECISION =
+  /\b(decide|decision|should we|whether|versus|vs\.?|undecided|not decided|tbd|to be decided|choose between|pick between|options? (are|is)|open question)\b/i;
 const DECIDED = /\b(decided|agreed|approved|final decision|we chose|resolved)\b/i;
-const ACTION = /\b(need to|needs to|todo|to-do|action item|follow up|follow-up|must|please|will send|will draft|will prepare|should send|should draft|assign)\b/i;
+const ACTION =
+  /\b(need to|needs to|todo|to-do|action item|follow up|follow-up|must|please|will send|will draft|will prepare|should send|should draft|assign)\b/i;
 const ISO_DATE = /\b(\d{4}-\d{2}-\d{2})\b/;
 
 function overlap(a: string[], b: Set<string>): number {
@@ -217,7 +225,12 @@ export class FakeChatProvider implements ChatProvider {
         const owner = req.members?.find((m) => new RegExp(`(^|[^\\w])@?${escapeRe(m.name)}\\b`, 'i').test(text)) ?? null;
         const date = text.match(ISO_DATE)?.[1] ?? null;
         const subject = owner ? `@?${escapeRe(owner.name)}|` : '';
-        const title = clip(text.replace(new RegExp(`^(${subject}we|i|you|the team)\\s+(need to|needs to|must|should|will)\\s+`, 'i'), '').replace(/[.!]+$/, ''), 120);
+        const title = clip(
+          text
+            .replace(new RegExp(`^(${subject}we|i|you|the team)\\s+(need to|needs to|must|should|will)\\s+`, 'i'), '')
+            .replace(/[.!]+$/, ''),
+          120,
+        );
         out.push({
           title: title.charAt(0).toUpperCase() + title.slice(1),
           description: clip(`From ${e.sheetTitle} (${e.label}): ${s}`, 900),

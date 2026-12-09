@@ -34,8 +34,10 @@ export function sheetRoutes(sheets: SheetService, contents: SheetContentService)
     const tags = ['sheets'];
     const base = '/workspaces/:workspaceId/sheets';
 
-    r.get(base, { schema: { tags, params: workspaceParams, querystring: listSheetsQuery, response: { 200: pageOf(sheetDto) } } }, async (req) =>
-      sheets.list(actorOf(req), req.params.workspaceId, req.query.status, req.query.limit, req.query.cursor),
+    r.get(
+      base,
+      { schema: { tags, params: workspaceParams, querystring: listSheetsQuery, response: { 200: pageOf(sheetDto) } } },
+      async (req) => sheets.list(actorOf(req), req.params.workspaceId, req.query.status, req.query.limit, req.query.cursor),
     );
 
     r.post(base, { schema: { tags, params: workspaceParams, body: createSheetBody, response: { 201: sheetDto } } }, async (req, reply) =>
@@ -46,12 +48,16 @@ export function sheetRoutes(sheets: SheetService, contents: SheetContentService)
       sheets.get(actorOf(req), req.params.workspaceId, req.params.sheetId),
     );
 
-    r.patch(`${base}/:sheetId`, { schema: { tags, params: sheetParams, body: renameSheetBody, response: { 200: sheetDto } } }, async (req) =>
-      sheets.rename(actorOf(req), req.params.workspaceId, req.params.sheetId, req.body.title),
+    r.patch(
+      `${base}/:sheetId`,
+      { schema: { tags, params: sheetParams, body: renameSheetBody, response: { 200: sheetDto } } },
+      async (req) => sheets.rename(actorOf(req), req.params.workspaceId, req.params.sheetId, req.body.title),
     );
 
-    r.post(`${base}/:sheetId/move`, { schema: { tags, params: sheetParams, body: moveSheetBody, response: { 200: sheetDto } } }, async (req) =>
-      sheets.move(actorOf(req), req.params.workspaceId, req.params.sheetId, req.body.index),
+    r.post(
+      `${base}/:sheetId/move`,
+      { schema: { tags, params: sheetParams, body: moveSheetBody, response: { 200: sheetDto } } },
+      async (req) => sheets.move(actorOf(req), req.params.workspaceId, req.params.sheetId, req.body.index),
     );
 
     // Archived sheets are read-only: live editors are downgraded at once (and upgraded again on restore).
@@ -67,8 +73,11 @@ export function sheetRoutes(sheets: SheetService, contents: SheetContentService)
       return res;
     });
 
-    r.post(`${base}/:sheetId/duplicate`, { schema: { tags, params: sheetParams, body: duplicateSheetBody, response: { 201: sheetDto } } }, async (req, reply) =>
-      reply.code(201).send(await sheets.duplicate(actorOf(req), req.params.workspaceId, req.params.sheetId, req.body.title)),
+    r.post(
+      `${base}/:sheetId/duplicate`,
+      { schema: { tags, params: sheetParams, body: duplicateSheetBody, response: { 201: sheetDto } } },
+      async (req, reply) =>
+        reply.code(201).send(await sheets.duplicate(actorOf(req), req.params.workspaceId, req.params.sheetId, req.body.title)),
     );
 
     r.delete(`${base}/:sheetId`, { schema: { tags, params: sheetParams } }, async (req, reply) => {
@@ -86,7 +95,10 @@ export function sheetRoutes(sheets: SheetService, contents: SheetContentService)
     // Content bodies may be up to MAX_CONTENT_BYTES; leave room so the API's own CONTENT_TOO_LARGE error is what clients see.
     r.put(
       `${base}/:sheetId/content`,
-      { bodyLimit: 2_000_000, schema: { tags, params: sheetParams, body: updateSheetContentBody, response: { 200: saveSheetContentResponse } } },
+      {
+        bodyLimit: 2_000_000,
+        schema: { tags, params: sheetParams, body: updateSheetContentBody, response: { 200: saveSheetContentResponse } },
+      },
       async (req, reply) => {
         const c = await contents.save(actorOf(req), req.params.workspaceId, req.params.sheetId, req.body);
         return reply.header('etag', `"${c.version}"`).send(c);
@@ -94,12 +106,16 @@ export function sheetRoutes(sheets: SheetService, contents: SheetContentService)
     );
 
     // Revision history.
-    r.get(`${base}/:sheetId/revisions`, { schema: { tags, params: sheetParams, querystring: listRevisionsQuery, response: { 200: pageOf(revisionDto) } } }, async (req) =>
-      contents.listRevisions(actorOf(req), req.params.workspaceId, req.params.sheetId, req.query.limit, req.query.cursor),
+    r.get(
+      `${base}/:sheetId/revisions`,
+      { schema: { tags, params: sheetParams, querystring: listRevisionsQuery, response: { 200: pageOf(revisionDto) } } },
+      async (req) => contents.listRevisions(actorOf(req), req.params.workspaceId, req.params.sheetId, req.query.limit, req.query.cursor),
     );
 
-    r.get(`${base}/:sheetId/revisions/:revisionId`, { schema: { tags, params: revisionParams, response: { 200: revisionDetailDto } } }, async (req) =>
-      contents.getRevision(actorOf(req), req.params.workspaceId, req.params.sheetId, req.params.revisionId),
+    r.get(
+      `${base}/:sheetId/revisions/:revisionId`,
+      { schema: { tags, params: revisionParams, response: { 200: revisionDetailDto } } },
+      async (req) => contents.getRevision(actorOf(req), req.params.workspaceId, req.params.sheetId, req.params.revisionId),
     );
 
     r.get(
@@ -111,7 +127,8 @@ export function sheetRoutes(sheets: SheetService, contents: SheetContentService)
     r.post(
       `${base}/:sheetId/revisions/:revisionId/restore`,
       { schema: { tags, params: revisionParams, body: restoreRevisionBody, response: { 200: saveSheetContentResponse } } },
-      async (req) => contents.restore(actorOf(req), req.params.workspaceId, req.params.sheetId, req.params.revisionId, req.body.baseVersion),
+      async (req) =>
+        contents.restore(actorOf(req), req.params.workspaceId, req.params.sheetId, req.params.revisionId, req.body.baseVersion),
     );
 
     // Cross-sheet links (derived from content) and backlinks.

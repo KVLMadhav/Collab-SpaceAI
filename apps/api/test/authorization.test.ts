@@ -78,7 +78,8 @@ const matrix: Row[] = [
     async (c) => {
       const url = `/api/v1/workspaces/${wsA}/sheets/${sheetA}/content`;
       const { version } = (await c.req('GET', url)).json();
-      return (await c.req('PUT', url, { baseVersion: version, content: { schemaVersion: 2, text: `edit ${randomUUID()}`, links: [] } })).statusCode;
+      return (await c.req('PUT', url, { baseVersion: version, content: { schemaVersion: 2, text: `edit ${randomUUID()}`, links: [] } }))
+        .statusCode;
     },
     { OWNER: 200, ADMIN: 200, EDITOR: 200, COMMENTER: 403, VIEWER: 403 },
   ],
@@ -159,7 +160,14 @@ describe('workspace boundary: guessed IDs reveal nothing', () => {
     for (const path of ['content', 'revisions', 'links']) {
       expect((await o.req('GET', `/api/v1/workspaces/${wsA}/sheets/${sheetA}/${path}`)).statusCode).toBe(404);
     }
-    expect((await o.req('PUT', `/api/v1/workspaces/${wsA}/sheets/${sheetA}/content`, { baseVersion: 1, content: { schemaVersion: 2, text: 'x', links: [] } })).statusCode).toBe(404);
+    expect(
+      (
+        await o.req('PUT', `/api/v1/workspaces/${wsA}/sheets/${sheetA}/content`, {
+          baseVersion: 1,
+          content: { schemaVersion: 2, text: 'x', links: [] },
+        })
+      ).statusCode,
+    ).toBe(404);
     expect((await o.req('POST', `/api/v1/workspaces/${wsA}/sheets/${sheetA}/duplicate`, {})).statusCode).toBe(404);
     expect((await o.req('DELETE', `/api/v1/workspaces/${wsA}/sheets/${sheetA}`)).statusCode).toBe(404);
   });

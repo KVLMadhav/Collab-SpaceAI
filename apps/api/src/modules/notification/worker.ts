@@ -80,7 +80,9 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…`
 
 async function names(db: Queryable, ids: string[]): Promise<Map<string, string>> {
   if (!ids.length) return new Map();
-  const { rows } = await db.query<{ id: string; display_name: string }>('SELECT id, display_name FROM users WHERE id = ANY($1::uuid[])', [ids]);
+  const { rows } = await db.query<{ id: string; display_name: string }>('SELECT id, display_name FROM users WHERE id = ANY($1::uuid[])', [
+    ids,
+  ]);
   return new Map(rows.map((r) => [r.id, r.display_name]));
 }
 
@@ -132,7 +134,10 @@ export async function notificationsFor(db: Queryable, ev: EventRow): Promise<New
       if (title === null) return [];
       const mentioned = new Set(parseMentionIds(c.body));
       // Only mentions that are still in the body (an edit may have removed some) and, for edits, new ones.
-      const targets = ev.event_type === 'comment.edited' ? (p as { addedMentionIds: string[] }).addedMentionIds.filter((id) => mentioned.has(id)) : [...mentioned];
+      const targets =
+        ev.event_type === 'comment.edited'
+          ? (p as { addedMentionIds: string[] }).addedMentionIds.filter((id) => mentioned.has(id))
+          : [...mentioned];
       const text = await excerpt(db, c.body);
       const base = { workspaceId: ws, actorId: p.authorId, sheetId: p.sheetId, threadId: p.threadId };
       const payload = { sheetTitle: title, excerpt: text, commentId: p.commentId, workspaceName: await wsName() };
@@ -211,7 +216,12 @@ export async function notificationsFor(db: Queryable, ev: EventRow): Promise<New
           actorId: p.actorId,
           sheetId: p.sheetId,
           threadId: null,
-          payload: { sheetTitle: title, restoredRevisionNumber: p.restoredRevisionNumber, newRevisionNumber: p.newRevisionNumber, workspaceName: await wsName() },
+          payload: {
+            sheetTitle: title,
+            restoredRevisionNumber: p.restoredRevisionNumber,
+            newRevisionNumber: p.newRevisionNumber,
+            workspaceName: await wsName(),
+          },
           key: `restored:${p.revisionId}`,
         });
       }
@@ -227,7 +237,10 @@ export async function notificationsFor(db: Queryable, ev: EventRow): Promise<New
   const kept: NewNotification[] = [];
   for (const n of out) {
     if (!MANDATORY_NOTIFICATION_TYPES.includes(n.type)) {
-      const pref = await db.query<{ in_app: boolean }>('SELECT in_app FROM notification_preferences WHERE user_id = $1 AND type = $2', [n.userId, n.type]);
+      const pref = await db.query<{ in_app: boolean }>('SELECT in_app FROM notification_preferences WHERE user_id = $1 AND type = $2', [
+        n.userId,
+        n.type,
+      ]);
       if (pref.rows[0] && !pref.rows[0].in_app) continue;
       if (n.workspaceId && !(await canRead(db, n.userId, n.workspaceId))) continue;
     }
@@ -310,7 +323,12 @@ export class OutboxWorker {
   private async fail(ev: EventRow, err: unknown) {
     const message = clip(err instanceof Error ? err.message : String(err), 500);
     const exhausted = ev.attempts >= ev.max_attempts;
-    const delay = backoffMs(ev.attempts, this.opts.backoffBaseMs ?? 1000, this.opts.backoffMaxMs ?? 300_000, this.opts.random ?? Math.random);
+    const delay = backoffMs(
+      ev.attempts,
+      this.opts.backoffBaseMs ?? 1000,
+      this.opts.backoffMaxMs ?? 300_000,
+      this.opts.random ?? Math.random,
+    );
     await this.pool.query(
       `UPDATE outbox_events SET status = $3::outbox_status, locked_until = NULL, last_error = $4,
               next_attempt_at = $5::timestamptz + ($6::int * interval '1 millisecond')
@@ -318,7 +336,11 @@ export class OutboxWorker {
       [ev.id, this.id, exhausted ? 'failed' : 'pending', message, this.clock(), delay],
     );
     if (exhausted) this.opts.log?.error({ eventId: ev.id, type: ev.event_type, attempts: ev.attempts }, 'outbox: event failed permanently');
-    else this.opts.log?.warn({ eventId: ev.id, type: ev.event_type, attempts: ev.attempts, retryInMs: delay }, 'outbox: delivery failed, will retry');
+    else
+      this.opts.log?.warn(
+        { eventId: ev.id, type: ev.event_type, attempts: ev.attempts, retryInMs: delay },
+        'outbox: delivery failed, will retry',
+      );
   }
 
   /** Claim and process one batch. Returns how many events were claimed. */

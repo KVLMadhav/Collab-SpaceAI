@@ -3,7 +3,16 @@ import * as Y from 'yjs';
 import * as syncProtocol from 'y-protocols/sync';
 import * as encoding from 'lib0/encoding';
 import * as decoding from 'lib0/decoding';
-import { CLOSE, MSG_CONTROL, MSG_SYNC, docFromContent, materialize, type ControlMessage, type SheetContent, type SheetType } from '@collab/shared';
+import {
+  CLOSE,
+  MSG_CONTROL,
+  MSG_SYNC,
+  docFromContent,
+  materialize,
+  type ControlMessage,
+  type SheetContent,
+  type SheetType,
+} from '@collab/shared';
 
 /**
  * In-memory stand-in for the real-time server, used ONLY by component tests (jsdom has no server).
@@ -11,7 +20,10 @@ import { CLOSE, MSG_CONTROL, MSG_SYNC, docFromContent, materialize, type Control
  * run unchanged. It is a mock: it does not prove the server, persistence or two browsers work
  * (apps/api/test/collab.test.ts and apps/web/e2e/day3.mjs do).
  */
-export function installFakeCollab(seed: (sheetId: string) => { type: SheetType; content: SheetContent } | null, opts: { canEdit?: boolean } = {}) {
+export function installFakeCollab(
+  seed: (sheetId: string) => { type: SheetType; content: SheetContent } | null,
+  opts: { canEdit?: boolean } = {},
+) {
   const docs = new Map<string, { doc: Y.Doc; type: SheetType; epoch: number }>();
   const sockets = new Set<FakeSocket>();
   let holdAcks = false;
@@ -73,7 +85,16 @@ export function installFakeCollab(seed: (sheetId: string) => { type: SheetType; 
       if (kind === MSG_CONTROL) {
         const msg = JSON.parse(new TextDecoder().decode(data.subarray(1))) as ControlMessage;
         if (msg.t === 'hello') {
-          this.deliver(control({ t: 'welcome', epoch: r.epoch, canEdit: opts.canEdit ?? true, role: 'EDITOR', user: { id: 'me', name: 'Me', color: '#2e86ab' }, sheetStatus: 'ACTIVE' }));
+          this.deliver(
+            control({
+              t: 'welcome',
+              epoch: r.epoch,
+              canEdit: opts.canEdit ?? true,
+              role: 'EDITOR',
+              user: { id: 'me', name: 'Me', color: '#2e86ab' },
+              sheetStatus: 'ACTIVE',
+            }),
+          );
           this.deliver(sync((e) => syncProtocol.writeSyncStep1(e, r.doc)));
         }
         return;

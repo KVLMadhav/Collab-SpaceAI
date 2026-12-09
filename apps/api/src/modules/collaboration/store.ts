@@ -85,7 +85,14 @@ export async function loadOrCreate(pool: pg.Pool, workspaceId: string, sheetId: 
  * FOR SHARE lock orders this insert against an epoch reset or a compaction of the same sheet.
  * Returns false when the epoch moved on (the update belongs to a replaced document and is dropped).
  */
-export async function appendUpdate(db: Queryable, workspaceId: string, sheetId: string, epoch: number, data: Uint8Array, userId: string | null) {
+export async function appendUpdate(
+  db: Queryable,
+  workspaceId: string,
+  sheetId: string,
+  epoch: number,
+  data: Uint8Array,
+  userId: string | null,
+) {
   const { rowCount } = await db.query(
     `INSERT INTO sheet_crdt_updates (sheet_id, workspace_id, epoch, data, created_by)
      SELECT d.sheet_id, d.workspace_id, d.epoch, $4, $5 FROM sheet_crdt_documents d
@@ -119,12 +126,10 @@ export async function compact(pool: pg.Pool, workspaceId: string, sheetId: strin
     const snapshot = Y.encodeStateAsUpdate(doc);
     const sv = Y.encodeStateVector(doc);
     doc.destroy();
-    await client.query('UPDATE sheet_crdt_documents SET snapshot = $3, state_vector = $4, compacted_at = now() WHERE workspace_id = $1 AND sheet_id = $2', [
-      workspaceId,
-      sheetId,
-      Buffer.from(snapshot),
-      Buffer.from(sv),
-    ]);
+    await client.query(
+      'UPDATE sheet_crdt_documents SET snapshot = $3, state_vector = $4, compacted_at = now() WHERE workspace_id = $1 AND sheet_id = $2',
+      [workspaceId, sheetId, Buffer.from(snapshot), Buffer.from(sv)],
+    );
     const ids = updates.rows.map((u) => u.id);
     if (ids.length) await client.query('DELETE FROM sheet_crdt_updates WHERE sheet_id = $1 AND id = ANY($2::bigint[])', [sheetId, ids]);
     return { foldedRows: ids.length, snapshotBytes: snapshot.length };
@@ -136,7 +141,13 @@ export async function compact(pool: pg.Pool, workspaceId: string, sheetId: strin
  * restore transaction). Returns the new epoch, or null if the sheet never had a collaborative
  * document (it will be built from the restored head on first open).
  */
-export async function resetEpoch(db: Queryable, workspaceId: string, sheetId: string, type: SheetType, content: SheetContent): Promise<number | null> {
+export async function resetEpoch(
+  db: Queryable,
+  workspaceId: string,
+  sheetId: string,
+  type: SheetType,
+  content: SheetContent,
+): Promise<number | null> {
   const enc = encodeContent(type, content);
   const { rows } = await db.query<{ epoch: number }>(
     `UPDATE sheet_crdt_documents SET epoch = epoch + 1, schema_version = $3, snapshot = $4, state_vector = $5, compacted_at = now()

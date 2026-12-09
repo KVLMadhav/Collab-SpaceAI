@@ -61,7 +61,8 @@ function focusCss(peers: Peer[]): string {
 }
 
 const isTyping = (el: EventTarget | null) =>
-  el instanceof HTMLElement && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || !!el.closest('[role="dialog"]'));
+  el instanceof HTMLElement &&
+  (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || !!el.closest('[role="dialog"]'));
 
 /** One sheet: editor (or read-only view), save state, links, history, and focus view. */
 export function SheetPage() {
@@ -144,7 +145,7 @@ export function SheetPage() {
     return (
       <div>
         {back}
-        <ErrorState error={sheet.error} />
+        <ErrorState error={sheet.error} onRetry={() => void sheet.reload()} />
       </div>
     );
   }
@@ -153,7 +154,21 @@ export function SheetPage() {
   const roleCanEdit = can(workspace.role, 'sheet.update') && s.status === 'ACTIVE';
   // The server has the last word: a role change or archive applies live, without a reload.
   const canEdit = roleCanEdit && !!st && st.canEdit && st.status !== 'failed';
-  const ctx: SheetContext = { workspaceId, sheetId, sheets: all.data ?? [], members: members.data?.items ?? [] };
+  const ctx: SheetContext = {
+    workspaceId,
+    sheetId,
+    sheets: all.data ?? [],
+    members: members.data?.items ?? [],
+    onComment: (itemId) => {
+      setFocusedItem(itemId);
+      const next = new URLSearchParams(search);
+      next.set('comments', '1');
+      next.delete('thread');
+      setSearch(next, { replace: true });
+      // Move focus to the new-comment box once the panel is there.
+      setTimeout(() => document.querySelector<HTMLTextAreaElement>('.new-thread textarea')?.focus(), 100);
+    },
+  };
   const binding: CollabBinding = {
     sources: live.sources,
     setText: live.setText,
@@ -205,7 +220,8 @@ export function SheetPage() {
 
   function editor() {
     const content = live.content;
-    if (st?.status === 'failed' && !st.synced) return <ErrorState error={new ApiError(404, st.failure?.code ?? 'NOT_FOUND', st.failure?.message ?? 'Not available')} />;
+    if (st?.status === 'failed' && !st.synced)
+      return <ErrorState error={new ApiError(404, st.failure?.code ?? 'NOT_FOUND', st.failure?.message ?? 'Not available')} />;
     if (!st?.synced || content === null) return <Status kind="loading">Loading content…</Status>;
     if (!canEdit) return <ContentView type={s.type} content={content} ctx={ctx} />;
     const common = { onChange: live.edit, ctx, collab: binding };
@@ -228,9 +244,9 @@ export function SheetPage() {
       <div className="sheet-main">
         <header className="sheet-header">
           {back}
-          <h2>
+          <h1>
             {s.title} <span className="sheet-type">{TYPE_LABEL[s.type]}</span>
-          </h2>
+          </h1>
           <div className="toolbar">
             <button aria-pressed={focus} onClick={() => toggleParam('focus', !focus)}>
               {focus ? 'Exit focus view' : 'Focus view'}
@@ -269,13 +285,18 @@ export function SheetPage() {
           <PeerList peers={live.peers} sheets={ctx.sheets} />
         </header>
         {s.status === 'ARCHIVED' && <Status kind="info">This sheet is archived. Restore it from the sidebar to edit it.</Status>}
-        {(!can(workspace.role, 'sheet.update') || (st?.status === 'connected' && !st.canEdit && s.status === 'ACTIVE')) && <Status kind="info">You have read-only access.</Status>}
+        {(!can(workspace.role, 'sheet.update') || (st?.status === 'connected' && !st.canEdit && s.status === 'ACTIVE')) && (
+          <Status kind="info">You have read-only access.</Status>
+        )}
         {labelError && <Status kind="error">{labelError}</Status>}
         {savedVersion && <Status kind="info">{savedVersion}</Status>}
         {actionError !== null && <ErrorState error={actionError} />}
         {st?.notice && (
           <div className="status status-info" role="alert">
-            {st.notice} <button className="link-button" onClick={() => live.provider?.dismissNotice()}>Dismiss</button>
+            {st.notice}{' '}
+            <button className="link-button" onClick={() => live.provider?.dismissNotice()}>
+              Dismiss
+            </button>
           </div>
         )}
         {live.problems.length > 0 && canEdit && <Status kind="info">Will be fixed when saved: {live.problems[0]}</Status>}
@@ -306,7 +327,13 @@ export function SheetPage() {
           type={s.type}
           ctx={ctx}
           canRestore={canEdit}
-          restoreBlockedReason={st?.unsaved ? 'Wait until your changes are saved before restoring.' : st?.status !== 'connected' ? 'Reconnect before restoring.' : null}
+          restoreBlockedReason={
+            st?.unsaved
+              ? 'Wait until your changes are saved before restoring.'
+              : st?.status !== 'connected'
+                ? 'Reconnect before restoring.'
+                : null
+          }
           refreshKey={`${historyKey}-${live.state?.snapshotVersion ?? 0}`}
           onRestore={restore}
         />

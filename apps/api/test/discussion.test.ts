@@ -21,7 +21,9 @@ let blockB: string;
 
 const body = (text: string) => ({ anchor: { kind: 'sheet' }, body: text, clientRequestId: uuid() });
 async function notificationsOf(userId: string) {
-  const { rows } = await pool.query('SELECT type, idempotency_key, payload, thread_id FROM notifications WHERE user_id = $1 ORDER BY id', [userId]);
+  const { rows } = await pool.query('SELECT type, idempotency_key, payload, thread_id FROM notifications WHERE user_id = $1 ORDER BY id', [
+    userId,
+  ]);
   return rows;
 }
 
@@ -33,7 +35,19 @@ beforeAll(async () => {
   doc = await newSheet(t.owner.client, t.ws, 'RICH_TEXT', 'Plan');
   blockA = uuid();
   blockB = uuid();
-  expect((await save(t.owner.client, t.ws, doc, richText([{ id: blockA, text: 'Launch on Monday' }, { id: blockB, text: 'Budget is 10k' }]))).statusCode).toBe(200);
+  expect(
+    (
+      await save(
+        t.owner.client,
+        t.ws,
+        doc,
+        richText([
+          { id: blockA, text: 'Launch on Monday' },
+          { id: blockB, text: 'Budget is 10k' },
+        ]),
+      )
+    ).statusCode,
+  ).toBe(200);
 });
 afterAll(async () => {
   await clearRateLimits();
@@ -51,29 +65,61 @@ describe('anchored threads', () => {
     });
     expect(res.statusCode).toBe(201);
     const th = res.json();
-    expect(th).toMatchObject({ anchor: { kind: 'block', id: blockA }, anchorQuote: 'Launch on Monday', detached: false, anchorLabel: 'Block 1 (paragraph)' });
+    expect(th).toMatchObject({
+      anchor: { kind: 'block', id: blockA },
+      anchorQuote: 'Launch on Monday',
+      detached: false,
+      anchorLabel: 'Block 1 (paragraph)',
+    });
     expect(th.comments).toHaveLength(1);
     expect(th.comments[0]).toMatchObject({ body: 'Is Monday realistic?', authorId: t.commenter.id, deleted: false });
-    const extra = await t.commenter.client.req('POST', threadsUrl(t.ws, doc), { anchor: { kind: 'block', id: blockA }, body: 'x', clientRequestId: uuid(), anchorQuote: 'forged' });
+    const extra = await t.commenter.client.req('POST', threadsUrl(t.ws, doc), {
+      anchor: { kind: 'block', id: blockA },
+      body: 'x',
+      clientRequestId: uuid(),
+      anchorQuote: 'forged',
+    });
     expect(extra.statusCode).toBe(400); // strict schema
   });
 
   it('rejects anchors that do not exist or do not fit the sheet type', async () => {
-    const missing = await t.editor.client.req('POST', threadsUrl(t.ws, doc), { anchor: { kind: 'block', id: uuid() }, body: 'hi', clientRequestId: uuid() });
+    const missing = await t.editor.client.req('POST', threadsUrl(t.ws, doc), {
+      anchor: { kind: 'block', id: uuid() },
+      body: 'hi',
+      clientRequestId: uuid(),
+    });
     expect(missing.statusCode).toBe(400);
     expect(missing.json().error.code).toBe('ANCHOR_NOT_FOUND');
-    const wrong = await t.editor.client.req('POST', threadsUrl(t.ws, doc), { anchor: { kind: 'task', id: blockA }, body: 'hi', clientRequestId: uuid() });
+    const wrong = await t.editor.client.req('POST', threadsUrl(t.ws, doc), {
+      anchor: { kind: 'task', id: blockA },
+      body: 'hi',
+      clientRequestId: uuid(),
+    });
     expect(wrong.json().error.code).toBe('INVALID_ANCHOR');
   });
 
   it('keeps a thread readable when its block is deleted (detached + original quote), and reattaches on undo', async () => {
-    const th = (await t.editor.client.req('POST', threadsUrl(t.ws, doc), { anchor: { kind: 'block', id: blockB }, body: 'Too low', clientRequestId: uuid() })).json();
+    const th = (
+      await t.editor.client.req('POST', threadsUrl(t.ws, doc), {
+        anchor: { kind: 'block', id: blockB },
+        body: 'Too low',
+        clientRequestId: uuid(),
+      })
+    ).json();
     expect((await save(t.owner.client, t.ws, doc, richText([{ id: blockA, text: 'Launch on Monday' }]))).statusCode).toBe(200);
     const after = (await t.viewer.client.req('GET', `${threadsUrl(t.ws, doc)}/${th.id}`)).json();
     expect(after).toMatchObject({ detached: true, anchorLabel: null, anchorQuote: 'Budget is 10k' });
     expect(after.comments[0].body).toBe('Too low');
     // Moving the block (another position) keeps the anchor: ids are stable.
-    await save(t.owner.client, t.ws, doc, richText([{ id: blockB, text: 'Budget is 12k' }, { id: blockA, text: 'Launch on Monday' }]));
+    await save(
+      t.owner.client,
+      t.ws,
+      doc,
+      richText([
+        { id: blockB, text: 'Budget is 12k' },
+        { id: blockA, text: 'Launch on Monday' },
+      ]),
+    );
     const back = (await t.viewer.client.req('GET', `${threadsUrl(t.ws, doc)}/${th.id}`)).json();
     expect(back).toMatchObject({ detached: false, anchorLabel: 'Block 1 (paragraph)', anchorQuote: 'Budget is 10k' });
   });
@@ -82,17 +128,34 @@ describe('anchored threads', () => {
     const tb = await newSheet(t.owner.client, t.ws, 'TASK_BOARD');
     const taskId = uuid();
     await save(t.owner.client, t.ws, tb, board([{ id: taskId, title: 'Ship it', assigneeIds: [] }]));
-    const res = await t.commenter.client.req('POST', threadsUrl(t.ws, tb), { anchor: { kind: 'task', id: taskId }, body: 'Who owns this?', clientRequestId: uuid() });
+    const res = await t.commenter.client.req('POST', threadsUrl(t.ws, tb), {
+      anchor: { kind: 'task', id: taskId },
+      body: 'Who owns this?',
+      clientRequestId: uuid(),
+    });
     expect(res.statusCode).toBe(201);
     expect(res.json()).toMatchObject({ anchorQuote: 'Ship it', anchorLabel: 'Task “Ship it”' });
 
     const table = await newSheet(t.owner.client, t.ws, 'TABLE');
     const col = uuid();
     const row = uuid();
-    await save(t.owner.client, t.ws, table, { schemaVersion: 2, columns: [{ id: col, name: 'Item', type: 'text' }], rows: [{ id: row, cells: { [col]: 'Laptops' } }], sort: null });
-    const cell = await t.commenter.client.req('POST', threadsUrl(t.ws, table), { anchor: { kind: 'cell', rowId: row, columnId: col }, body: 'Which model?', clientRequestId: uuid() });
+    await save(t.owner.client, t.ws, table, {
+      schemaVersion: 2,
+      columns: [{ id: col, name: 'Item', type: 'text' }],
+      rows: [{ id: row, cells: { [col]: 'Laptops' } }],
+      sort: null,
+    });
+    const cell = await t.commenter.client.req('POST', threadsUrl(t.ws, table), {
+      anchor: { kind: 'cell', rowId: row, columnId: col },
+      body: 'Which model?',
+      clientRequestId: uuid(),
+    });
     expect(cell.statusCode).toBe(201);
-    expect(cell.json()).toMatchObject({ anchor: { kind: 'cell', rowId: row, columnId: col }, anchorQuote: 'Laptops', anchorLabel: 'Row 1 · Item' });
+    expect(cell.json()).toMatchObject({
+      anchor: { kind: 'cell', rowId: row, columnId: col },
+      anchorQuote: 'Laptops',
+      anchorLabel: 'Row 1 · Item',
+    });
   });
 
   it('stores bodies as plain text: HTML is kept as text, control characters are refused, length is bounded', async () => {
@@ -136,7 +199,10 @@ describe('permissions', () => {
   it('viewers can read but not comment; commenters can', async () => {
     expect((await t.viewer.client.req('GET', threadsUrl(t.ws, doc))).statusCode).toBe(200);
     expect((await t.viewer.client.req('POST', threadsUrl(t.ws, doc), body('nope'))).statusCode).toBe(403);
-    expect((await t.viewer.client.req('POST', `${threadsUrl(t.ws, doc)}/${thread}/comments`, { body: 'nope', clientRequestId: uuid() })).statusCode).toBe(403);
+    expect(
+      (await t.viewer.client.req('POST', `${threadsUrl(t.ws, doc)}/${thread}/comments`, { body: 'nope', clientRequestId: uuid() }))
+        .statusCode,
+    ).toBe(403);
   });
 
   it('cross-workspace access is 404 everywhere (outsider, guessed ids, sheet from another workspace)', async () => {
@@ -144,7 +210,9 @@ describe('permissions', () => {
     expect((await o.req('GET', threadsUrl(t.ws, doc))).statusCode).toBe(404);
     expect((await o.req('GET', `${threadsUrl(t.ws, doc)}/${thread}`)).statusCode).toBe(404);
     expect((await o.req('POST', `${threadsUrl(t.ws, doc)}/${thread}/resolve`)).statusCode).toBe(404);
-    expect((await o.req('POST', `${threadsUrl(t.ws, doc)}/${thread}/comments`, { body: 'hi', clientRequestId: uuid() })).statusCode).toBe(404);
+    expect((await o.req('POST', `${threadsUrl(t.ws, doc)}/${thread}/comments`, { body: 'hi', clientRequestId: uuid() })).statusCode).toBe(
+      404,
+    );
     // Owner of THIS workspace addressing the outsider's sheet through this workspace: not found.
     expect((await t.owner.client.req('GET', threadsUrl(t.ws, t.otherSheet))).statusCode).toBe(404);
     // Thread id from this workspace through the outsider's workspace path: not found.
@@ -167,7 +235,10 @@ describe('permissions', () => {
     const again = await t.commenter.client.req('POST', `${threadsUrl(t.ws, doc)}/${thread}/resolve`);
     expect(again.json().resolvedAt).toBe(ok.json().resolvedAt);
     // Replying to a resolved thread is refused until reopened; an editor may reopen.
-    expect((await t.editor.client.req('POST', `${threadsUrl(t.ws, doc)}/${thread}/comments`, { body: 'more', clientRequestId: uuid() })).json().error.code).toBe('THREAD_RESOLVED');
+    expect(
+      (await t.editor.client.req('POST', `${threadsUrl(t.ws, doc)}/${thread}/comments`, { body: 'more', clientRequestId: uuid() })).json()
+        .error.code,
+    ).toBe('THREAD_RESOLVED');
     expect((await t.editor.client.req('POST', `${threadsUrl(t.ws, doc)}/${thread}/reopen`)).json().resolvedAt).toBeNull();
     const list = (await t.viewer.client.req('GET', `${threadsUrl(t.ws, doc)}?status=open`)).json();
     expect(list.items.some((x: { id: string }) => x.id === thread)).toBe(true);
@@ -198,7 +269,10 @@ describe('permissions', () => {
     await t.owner.client.req('POST', `/api/v1/workspaces/${t.ws}/sheets/${s}/archive`);
     expect((await t.viewer.client.req('GET', threadsUrl(t.ws, s))).json().items).toHaveLength(1);
     expect((await t.editor.client.req('POST', threadsUrl(t.ws, s), body('after'))).json().error.code).toBe('SHEET_ARCHIVED');
-    expect((await t.editor.client.req('POST', `${threadsUrl(t.ws, s)}/${th.id}/comments`, { body: 'x', clientRequestId: uuid() })).json().error.code).toBe('SHEET_ARCHIVED');
+    expect(
+      (await t.editor.client.req('POST', `${threadsUrl(t.ws, s)}/${th.id}/comments`, { body: 'x', clientRequestId: uuid() })).json().error
+        .code,
+    ).toBe('SHEET_ARCHIVED');
   });
 
   it('paginates threads with a bounded cursor', async () => {
@@ -230,9 +304,18 @@ describe('mentions', () => {
   });
 
   it('mentions become one notification per mentioned member; replies notify earlier participants', async () => {
-    const th = await t.commenter.client.req('POST', threadsUrl(t.ws, doc), body(`<@${t.viewer.id}> and <@${t.editor.id}> please check, <@${t.viewer.id}> again`));
+    const th = await t.commenter.client.req(
+      'POST',
+      threadsUrl(t.ws, doc),
+      body(`<@${t.viewer.id}> and <@${t.editor.id}> please check, <@${t.viewer.id}> again`),
+    );
     expect(th.statusCode).toBe(201);
-    expect(th.json().comments[0].mentions.map((m: { userId: string }) => m.userId).sort()).toEqual([t.viewer.id, t.editor.id].sort());
+    expect(
+      th
+        .json()
+        .comments[0].mentions.map((m: { userId: string }) => m.userId)
+        .sort(),
+    ).toEqual([t.viewer.id, t.editor.id].sort());
     await worker.drain();
     const v = (await notificationsOf(t.viewer.id)).filter((n) => n.thread_id === th.json().id);
     expect(v).toHaveLength(1);
@@ -240,7 +323,10 @@ describe('mentions', () => {
     expect(v[0].payload.excerpt).toContain('@disc-viewer');
 
     // Editor replies: the thread starter (commenter) gets comment_reply; the viewer, mentioned in the reply, gets a mention instead.
-    const reply = await t.editor.client.req('POST', `${threadsUrl(t.ws, doc)}/${th.json().id}/comments`, { body: `done <@${t.viewer.id}>`, clientRequestId: uuid() });
+    const reply = await t.editor.client.req('POST', `${threadsUrl(t.ws, doc)}/${th.json().id}/comments`, {
+      body: `done <@${t.viewer.id}>`,
+      clientRequestId: uuid(),
+    });
     expect(reply.statusCode).toBe(201);
     await worker.drain();
     const c = (await notificationsOf(t.commenter.id)).filter((n) => n.thread_id === th.json().id);
@@ -284,7 +370,12 @@ describe('assignments', () => {
   it('assigning a member records history and notifies them; forged assignee ids are refused', async () => {
     const res = await save(t.editor.client, t.ws, tb, board([{ id: task, title: 'Write docs', assigneeIds: [t.viewer.id] }]));
     expect(res.statusCode).toBe(200);
-    const forged = await save(t.editor.client, t.ws, tb, board([{ id: task, title: 'Write docs', assigneeIds: [t.viewer.id, t.outsider.id] }]));
+    const forged = await save(
+      t.editor.client,
+      t.ws,
+      tb,
+      board([{ id: task, title: 'Write docs', assigneeIds: [t.viewer.id, t.outsider.id] }]),
+    );
     expect(forged.statusCode).toBe(400);
     expect(forged.json().error.code).toBe('INVALID_ASSIGNEE');
     const random = await save(t.editor.client, t.ws, tb, board([{ id: task, title: 'Write docs', assigneeIds: [uuid()] }]));
@@ -311,7 +402,12 @@ describe('assignments', () => {
     await save(t.editor.client, t.ws, tb, board([{ id: task, title: 'Write docs', assigneeIds: [t.editor.id] }]));
     await worker.drain();
     const hist = (await t.owner.client.req('GET', `/api/v1/workspaces/${t.ws}/sheets/${tb}/assignment-history`)).json();
-    expect(hist.items.slice(0, 2).map((h: { action: string; userId: string }) => [h.action, h.userId]).sort()).toEqual(
+    expect(
+      hist.items
+        .slice(0, 2)
+        .map((h: { action: string; userId: string }) => [h.action, h.userId])
+        .sort(),
+    ).toEqual(
       [
         ['assigned', t.editor.id],
         ['unassigned', t.viewer.id],

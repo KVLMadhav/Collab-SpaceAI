@@ -84,7 +84,7 @@ export function CommentsPanel(p: Props) {
 
   return (
     <aside className="comments" aria-label="Comments">
-      <h3>Comments</h3>
+      <h2>Comments</h2>
       <div className="tabs" role="group" aria-label="Thread status">
         <button aria-pressed={tab === 'open'} onClick={() => setTab('open')}>
           Open ({openCount})
@@ -95,11 +95,15 @@ export function CommentsPanel(p: Props) {
       </div>
       {canComment && <NewThread {...p} onDone={reload} />}
       {!canComment && (
-        <p className="meta">{p.archived ? 'This sheet is archived: comments are read-only.' : 'Your role can read comments but not add them.'}</p>
+        <p className="meta">
+          {p.archived ? 'This sheet is archived: comments are read-only.' : 'Your role can read comments but not add them.'}
+        </p>
       )}
       {error !== null && <ErrorState error={error} />}
       {threads === null && error === null && <Status kind="loading">Loading comments…</Status>}
-      {threads !== null && shown.length === 0 && <Status kind="empty">{tab === 'open' ? 'No open comments.' : 'No resolved comments.'}</Status>}
+      {threads !== null && shown.length === 0 && (
+        <Status kind="empty">{tab === 'open' ? 'No open comments.' : 'No resolved comments.'}</Status>
+      )}
       <ol className="thread-list">
         {shown.map((t) => (
           <ThreadView key={t.id} thread={t} {...p} canComment={canComment} highlighted={t.id === p.focusThreadId} onChange={reload} />
@@ -110,7 +114,10 @@ export function CommentsPanel(p: Props) {
 }
 
 function NewThread(p: Props & { onDone: () => Promise<void> }) {
-  const anchors = useMemo(() => (p.content ? listAnchors(p.type, p.content) : [{ anchor: { kind: 'sheet' } as Anchor, label: 'Whole sheet', quote: '' }]), [p.type, p.content]);
+  const anchors = useMemo(
+    () => (p.content ? listAnchors(p.type, p.content) : [{ anchor: { kind: 'sheet' } as Anchor, label: 'Whole sheet', quote: '' }]),
+    [p.type, p.content],
+  );
   const [anchorIdx, setAnchorIdx] = useState(0);
   const [requestId, setRequestId] = useState(newRequestId);
   const [busy, setBusy] = useState(false);
@@ -120,7 +127,11 @@ function NewThread(p: Props & { onDone: () => Promise<void> }) {
   // Preselect the item the person is working on.
   useEffect(() => {
     if (!p.focusedItemId) return;
-    const i = anchors.findIndex((a) => a.anchor.kind !== 'sheet' && (anchorKey(a.anchor) === p.focusedItemId || (a.anchor.kind === 'cell' && a.anchor.rowId === p.focusedItemId)));
+    const i = anchors.findIndex(
+      (a) =>
+        a.anchor.kind !== 'sheet' &&
+        (anchorKey(a.anchor) === p.focusedItemId || (a.anchor.kind === 'cell' && a.anchor.rowId === p.focusedItemId)),
+    );
     if (i >= 0) setAnchorIdx(i);
   }, [p.focusedItemId, anchors]);
   const current = anchors[anchorIdx] ?? anchors[0]!;
@@ -162,7 +173,8 @@ function NewThread(p: Props & { onDone: () => Promise<void> }) {
       <button type="submit" disabled={busy || !draft.text.trim()}>
         {busy ? 'Posting…' : 'Comment'}
       </button>
-      {error !== null && (error instanceof Error && !('status' in error) ? <Status kind="error">{error.message}</Status> : <ErrorState error={error} />)}
+      {error !== null &&
+        (error instanceof Error && !('status' in error) ? <Status kind="error">{error.message}</Status> : <ErrorState error={error} />)}
     </form>
   );
 }
@@ -188,7 +200,11 @@ function ThreadView(p: Props & { thread: ThreadDto; canComment: boolean; highlig
   }
 
   return (
-    <li id={`thread-${t.id}`} className={`thread${p.highlighted ? ' highlighted' : ''}${t.detached ? ' detached' : ''}`} data-thread-id={t.id}>
+    <li
+      id={`thread-${t.id}`}
+      className={`thread${p.highlighted ? ' highlighted' : ''}${t.detached ? ' detached' : ''}`}
+      data-thread-id={t.id}
+    >
       <div className="thread-anchor">
         {t.detached ? (
           <>
@@ -236,7 +252,8 @@ function ThreadView(p: Props & { thread: ThreadDto; canComment: boolean; highlig
           </button>
         </form>
       )}
-      {error !== null && (error instanceof Error && !('status' in error) ? <Status kind="error">{error.message}</Status> : <ErrorState error={error} />)}
+      {error !== null &&
+        (error instanceof Error && !('status' in error) ? <Status kind="error">{error.message}</Status> : <ErrorState error={error} />)}
     </li>
   );
 }
@@ -288,7 +305,11 @@ function CommentView(p: Props & { c: CommentDto; busy: boolean; act: (fn: () => 
             </button>
           )}{' '}
           {canDelete && (
-            <button className="link-button" disabled={p.busy} onClick={() => void p.act(() => client.deleteComment(p.workspaceId, p.sheetId, c.threadId, c.id))}>
+            <button
+              className="link-button"
+              disabled={p.busy}
+              onClick={() => void p.act(() => client.deleteComment(p.workspaceId, p.sheetId, c.threadId, c.id))}
+            >
               Delete
             </button>
           )}
@@ -299,7 +320,15 @@ function CommentView(p: Props & { c: CommentDto; busy: boolean; act: (fn: () => 
 }
 
 /** Text nodes only. A mention of someone who has since left shows as "@former member". */
-export function CommentBody({ body, members, mentions }: { body: string; members: MemberDto[]; mentions: Array<{ userId: string; displayName: string }> }) {
+export function CommentBody({
+  body,
+  members,
+  mentions,
+}: {
+  body: string;
+  members: MemberDto[];
+  mentions: Array<{ userId: string; displayName: string }>;
+}) {
   return (
     <>
       {splitMentions(body).map((part, i) =>
@@ -307,7 +336,10 @@ export function CommentBody({ body, members, mentions }: { body: string; members
           <span key={i}>{part.text}</span>
         ) : (
           <span key={i} className="mention" data-user-id={part.userId}>
-            @{mentions.find((m) => m.userId === part.userId)?.displayName ?? members.find((m) => m.userId === part.userId)?.displayName ?? 'former member'}
+            @
+            {mentions.find((m) => m.userId === part.userId)?.displayName ??
+              members.find((m) => m.userId === part.userId)?.displayName ??
+              'former member'}
           </span>
         ),
       )}
@@ -342,7 +374,19 @@ export function decodeBody(body: string, mentions: Array<{ userId: string; displ
   return { text, picks };
 }
 
-function MentionInput({ label, members, value, onChange, rows = 3 }: { label: string; members: MemberDto[]; value: Draft; onChange: (d: Draft) => void; rows?: number }) {
+function MentionInput({
+  label,
+  members,
+  value,
+  onChange,
+  rows = 3,
+}: {
+  label: string;
+  members: MemberDto[];
+  value: Draft;
+  onChange: (d: Draft) => void;
+  rows?: number;
+}) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const listId = useId();
   const [query, setQuery] = useState<string | null>(null);
@@ -368,7 +412,10 @@ function MentionInput({ label, members, value, onChange, rows = 3 }: { label: st
     const caret = el?.selectionStart ?? value.text.length;
     const before = value.text.slice(0, caret).replace(/@([^\s@]{0,40})$/, `@${m.displayName} `);
     const text = before + value.text.slice(caret);
-    onChange({ text, picks: value.picks.some((x) => x.userId === m.userId) ? value.picks : [...value.picks, { userId: m.userId, name: m.displayName }] });
+    onChange({
+      text,
+      picks: value.picks.some((x) => x.userId === m.userId) ? value.picks : [...value.picks, { userId: m.userId, name: m.displayName }],
+    });
     setQuery(null);
     pendingCaret.current = before.length;
   };
@@ -400,9 +447,7 @@ function MentionInput({ label, members, value, onChange, rows = 3 }: { label: st
           maxLength={5000}
           value={value.text}
           placeholder="Type @ to mention someone"
-          role="combobox"
-          aria-expanded={options.length > 0}
-          aria-controls={listId}
+          aria-controls={options.length ? listId : undefined}
           aria-autocomplete="list"
           aria-activedescendant={options.length ? `${listId}-${active}` : undefined}
           onKeyDown={onKey}

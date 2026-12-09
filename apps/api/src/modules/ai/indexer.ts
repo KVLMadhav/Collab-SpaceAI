@@ -129,7 +129,8 @@ export class AiIndexer {
         this.log.warn({ sheetId: s.id, err: (err as { code?: string }).code ?? (err as Error).name, failures }, 'ai index sheet failed');
       }
     }
-    if (result.indexed || result.failed) this.log.info?.({ ...result, ms: Date.now() - started, model: this.embedder.model }, 'ai index run');
+    if (result.indexed || result.failed)
+      this.log.info?.({ ...result, ms: Date.now() - started, model: this.embedder.model }, 'ai index run');
     return result;
   }
 
@@ -138,12 +139,22 @@ export class AiIndexer {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
-      const { rows: lock } = await client.query<{ ok: boolean }>("SELECT pg_try_advisory_xact_lock(hashtextextended('ai-index:' || $1, 0)) AS ok", [sheetId]);
+      const { rows: lock } = await client.query<{ ok: boolean }>(
+        "SELECT pg_try_advisory_xact_lock(hashtextextended('ai-index:' || $1, 0)) AS ok",
+        [sheetId],
+      );
       if (!lock[0]?.ok) {
         await client.query('ROLLBACK');
         return null;
       }
-      const { rows } = await client.query<{ type: SheetType; title: string; updated_at: Date; content: unknown; version: number; fp: string }>(
+      const { rows } = await client.query<{
+        type: SheetType;
+        title: string;
+        updated_at: Date;
+        content: unknown;
+        version: number;
+        fp: string;
+      }>(
         `SELECT s.type, s.title, s.updated_at, sc.content, sc.version, ${FINGERPRINT_SQL} AS fp
            FROM sheets s JOIN sheet_contents sc ON sc.workspace_id = s.workspace_id AND sc.sheet_id = s.id
           WHERE s.workspace_id = $2 AND s.id = $3`,

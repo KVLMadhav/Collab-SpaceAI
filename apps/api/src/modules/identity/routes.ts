@@ -50,27 +50,19 @@ export function identityRoutes(identity: IdentityService) {
 
     const userResponse = { 200: z.object({ user: userDto }), 201: z.object({ user: userDto }) };
 
-    r.post(
-      '/auth/signup',
-      { schema: { tags: ['auth'], body: signupBody, response: { 201: userResponse[201] } } },
-      async (req, reply) => {
-        await enforceAuthRateLimit('signup', req.ip, req.body.email);
-        const session = await identity.signup(req.body, requestMeta(req));
-        setSessionCookies(reply, session);
-        return reply.code(201).send({ user: session.user });
-      },
-    );
+    r.post('/auth/signup', { schema: { tags: ['auth'], body: signupBody, response: { 201: userResponse[201] } } }, async (req, reply) => {
+      await enforceAuthRateLimit('signup', req.ip, req.body.email);
+      const session = await identity.signup(req.body, requestMeta(req));
+      setSessionCookies(reply, session);
+      return reply.code(201).send({ user: session.user });
+    });
 
-    r.post(
-      '/auth/login',
-      { schema: { tags: ['auth'], body: loginBody, response: { 200: userResponse[200] } } },
-      async (req, reply) => {
-        await enforceAuthRateLimit('login', req.ip, req.body.email);
-        const session = await identity.login(req.body, requestMeta(req));
-        setSessionCookies(reply, session);
-        return { user: session.user };
-      },
-    );
+    r.post('/auth/login', { schema: { tags: ['auth'], body: loginBody, response: { 200: userResponse[200] } } }, async (req, reply) => {
+      await enforceAuthRateLimit('login', req.ip, req.body.email);
+      const session = await identity.login(req.body, requestMeta(req));
+      setSessionCookies(reply, session);
+      return { user: session.user };
+    });
 
     r.post('/auth/refresh', { schema: { tags: ['auth'], response: { 200: userResponse[200] } } }, async (req, reply) => {
       const token = req.cookies[REFRESH_COOKIE];
@@ -95,14 +87,10 @@ export function identityRoutes(identity: IdentityService) {
       return reply.code(204).send();
     });
 
-    r.get(
-      '/auth/me',
-      { preHandler: app.requireAuth, schema: { tags: ['auth'], response: { 200: userResponse[200] } } },
-      async (req) => {
-        const user = await identity.getUser(authOf(req).userId);
-        if (!user) throw unauthenticated();
-        return { user };
-      },
-    );
+    r.get('/auth/me', { preHandler: app.requireAuth, schema: { tags: ['auth'], response: { 200: userResponse[200] } } }, async (req) => {
+      const user = await identity.getUser(authOf(req).userId);
+      if (!user) throw unauthenticated();
+      return { user };
+    });
   };
 }

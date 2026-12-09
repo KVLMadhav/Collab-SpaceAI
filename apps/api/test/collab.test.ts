@@ -59,7 +59,13 @@ async function head(sheetId: string) {
   expect(res.statusCode).toBe(200);
   return res.json() as { version: number; content: SheetContent; latestRevision: { number: number } };
 }
-function peer(sheetId: string, type: SheetContent extends never ? never : string, client: Client, opts: ConstructorParameters<typeof TestPeer>[5] = {}, w = ws) {
+function peer(
+  sheetId: string,
+  type: SheetContent extends never ? never : string,
+  client: Client,
+  opts: ConstructorParameters<typeof TestPeer>[5] = {},
+  w = ws,
+) {
   const p = new TestPeer(base, w, sheetId, type as never, client, opts);
   peers.push(p);
   return p;
@@ -153,7 +159,10 @@ describe('convergence through the server', () => {
     await a.until(() => same(a.view(), b.view()), 'convergence');
     const text = (a.view() as RichTextContent).blocks[0]!;
     expect('spans' in text && text.spans[0]!.text).toBe('Hello brave world!!!');
-    await eventually(async () => same((await head(sheet)).content, materialize(a.doc, 'RICH_TEXT', { mode: 'storage' })), 'snapshot matches');
+    await eventually(
+      async () => same((await head(sheet)).content, materialize(a.doc, 'RICH_TEXT', { mode: 'storage' })),
+      'snapshot matches',
+    );
   });
 
   it('a client that missed updates while disconnected catches up and its offline edits arrive', async () => {
@@ -179,7 +188,13 @@ describe('convergence through the server', () => {
     for (let i = 0; i < 5; i++) {
       a.edit((c) => {
         const t = c as TaskBoardContent;
-        return { ...t, tasks: [...t.tasks, { id: uuid(), columnId: col1, title: `Online ${i}`, description: '', assigneeIds: [], dueDate: null, labelIds: [] }] };
+        return {
+          ...t,
+          tasks: [
+            ...t.tasks,
+            { id: uuid(), columnId: col1, title: `Online ${i}`, description: '', assigneeIds: [], dueDate: null, labelIds: [] },
+          ],
+        };
       });
     }
     b.edit((c) => {
@@ -206,7 +221,8 @@ describe('convergence through the server', () => {
     a.edit(() => ({ schemaVersion: 2, text: 'once', links: [] }));
     await a.synced();
     await sleep(50);
-    const rows = async () => Number((await pool.query('SELECT count(*) FROM sheet_crdt_updates WHERE sheet_id = $1', [sheet])).rows[0].count);
+    const rows = async () =>
+      Number((await pool.query('SELECT count(*) FROM sheet_crdt_updates WHERE sheet_id = $1', [sheet])).rows[0].count);
     const before = await rows();
     const e = encoding.createEncoder();
     encoding.writeVarUint(e, 0);
@@ -226,7 +242,10 @@ describe('convergence through the server', () => {
     const sheet = await newSheet('NOTE');
     const a = await peer(sheet, 'NOTE', editor).connect();
     const h = await head(sheet);
-    const res = await owner.req('PUT', `${sheetsUrl()}/${sheet}/content`, { baseVersion: h.version, content: { schemaVersion: 2, text: 'from REST', links: [] } });
+    const res = await owner.req('PUT', `${sheetsUrl()}/${sheet}/content`, {
+      baseVersion: h.version,
+      content: { schemaVersion: 2, text: 'from REST', links: [] },
+    });
     expect(res.statusCode).toBe(200);
     await a.until(() => (a.view() as NoteContent).text === 'from REST', 'rest save live');
   });
@@ -299,18 +318,34 @@ describe('presence and cursors', () => {
     const b = await peer(sheet, 'NOTE', editor).connect();
     // a lies about its name and tries to inject an email field.
     for (let i = 0; i < 30; i++) {
-      a.awareness.setLocalState({ user: { id: editorId, name: 'Not me', color: '#000000' }, email: 'leak@example.test', cursor: { field: 'text', anchor: { i }, head: { i } } });
+      a.awareness.setLocalState({
+        user: { id: editorId, name: 'Not me', color: '#000000' },
+        email: 'leak@example.test',
+        cursor: { field: 'text', anchor: { i }, head: { i } },
+      });
       await sleep(5);
     }
-    await b.until(() => [...b.awareness.getStates().values()].some((s) => (s as { cursor?: { anchor?: { i?: number } } }).cursor?.anchor?.i === 29), 'b sees a cursor');
+    await b.until(
+      () => [...b.awareness.getStates().values()].some((s) => (s as { cursor?: { anchor?: { i?: number } } }).cursor?.anchor?.i === 29),
+      'b sees a cursor',
+    );
     const stateOfA = b.awareness.getStates().get(a.doc.clientID) as Record<string, unknown>;
     expect(stateOfA.user).toEqual({ id: ownerId, name: 'owner', color: expect.stringMatching(/^#/) });
     expect(JSON.stringify(stateOfA)).not.toContain('leak@example.test');
     expect(b.rawFrames.some((f) => f.toString('latin1').includes('@example.test'))).toBe(false);
 
     // Workspace presence (Redis): both users, display names only.
-    const pres = (await owner.req('GET', `/api/v1/workspaces/${ws}/presence`)).json().items as Array<{ userId: string; displayName: string; sheetIds: string[] }>;
-    expect(pres.filter((x) => x.sheetIds.includes(sheet)).map((x) => x.userId).sort()).toEqual([ownerId, editorId].sort());
+    const pres = (await owner.req('GET', `/api/v1/workspaces/${ws}/presence`)).json().items as Array<{
+      userId: string;
+      displayName: string;
+      sheetIds: string[];
+    }>;
+    expect(
+      pres
+        .filter((x) => x.sheetIds.includes(sheet))
+        .map((x) => x.userId)
+        .sort(),
+    ).toEqual([ownerId, editorId].sort());
     expect(JSON.stringify(pres)).not.toContain('@');
     expect((await outsider.req('GET', `/api/v1/workspaces/${ws}/presence`)).statusCode).toBe(404);
 
@@ -318,14 +353,19 @@ describe('presence and cursors', () => {
     expect(await audit()).toBe(auditBefore);
     const crdtRows = await pool.query('SELECT count(*) FROM sheet_crdt_updates WHERE sheet_id = $1', [sheet]);
     expect(Number(crdtRows.rows[0].count)).toBe(0);
-    const dbText = await pool.query(`SELECT count(*) FROM sheet_crdt_documents d WHERE position('anchor' in encode(d.snapshot, 'escape')) > 0`);
+    const dbText = await pool.query(
+      `SELECT count(*) FROM sheet_crdt_documents d WHERE position('anchor' in encode(d.snapshot, 'escape')) > 0`,
+    );
     expect(Number(dbText.rows[0].count)).toBe(0);
 
     // a disconnects: its awareness state is removed for b, and presence drops it.
     a.close();
     await b.until(() => !b.awareness.getStates().has(a.doc.clientID), 'awareness removed');
     await eventually(async () => {
-      const items = (await owner.req('GET', `/api/v1/workspaces/${ws}/presence`)).json().items as Array<{ userId: string; sheetIds: string[] }>;
+      const items = (await owner.req('GET', `/api/v1/workspaces/${ws}/presence`)).json().items as Array<{
+        userId: string;
+        sheetIds: string[];
+      }>;
       return !items.some((x) => x.userId === ownerId && x.sheetIds.includes(sheet));
     }, 'presence removed');
   });
@@ -460,9 +500,19 @@ describe('two API instances (Redis relay)', () => {
       peers.push(b);
       await b.connect();
       const n1 = uuid();
-      a.edit(() => ({ schemaVersion: 2, nodes: [{ id: n1, type: 'rectangle', label: 'A', x: 0, y: 0, width: 100, height: 50 }], edges: [] }));
+      a.edit(() => ({
+        schemaVersion: 2,
+        nodes: [{ id: n1, type: 'rectangle', label: 'A', x: 0, y: 0, width: 100, height: 50 }],
+        edges: [],
+      }));
       await b.until(() => JSON.stringify(b.view()).includes(n1), 'relay a->b');
-      b.edit((c) => ({ ...(c as never as { nodes: unknown[] }), nodes: [{ id: n1, type: 'rectangle', label: 'A', x: 300, y: 200, width: 100, height: 50 }] }) as never);
+      b.edit(
+        (c) =>
+          ({
+            ...(c as never as { nodes: unknown[] }),
+            nodes: [{ id: n1, type: 'rectangle', label: 'A', x: 300, y: 200, width: 100, height: 50 }],
+          }) as never,
+      );
       await a.until(() => JSON.stringify(a.view()).includes('"x":300'), 'relay b->a');
       expect(same(a.view(), b.view())).toBe(true);
       await owner.req('PATCH', `/api/v1/workspaces/${ws}/members/${editorId}`, { role: 'VIEWER' });

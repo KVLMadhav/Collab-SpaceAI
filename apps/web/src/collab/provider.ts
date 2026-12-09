@@ -156,10 +156,13 @@ export class CollabProvider {
       this.awarenessVersion++;
       for (const f of this.awarenessListeners) f();
     });
-    this.awareness.on('update', ({ added, updated, removed }: { added: number[]; updated: number[]; removed: number[] }, origin: unknown) => {
-      if (origin === 'remote') return;
-      if ([...added, ...updated, ...removed].includes(this.doc.clientID)) this.sendAwarenessSoon();
-    });
+    this.awareness.on(
+      'update',
+      ({ added, updated, removed }: { added: number[]; updated: number[]; removed: number[] }, origin: unknown) => {
+        if (origin === 'remote') return;
+        if ([...added, ...updated, ...removed].includes(this.doc.clientID)) this.sendAwarenessSoon();
+      },
+    );
     for (const f of this.docListeners) f();
   }
 
@@ -228,7 +231,11 @@ export class CollabProvider {
       const failure = this.state.failure ?? {
         code: code === CLOSE.NOT_FOUND ? 'NOT_FOUND' : code === CLOSE.ACCESS_REVOKED ? 'ACCESS_REVOKED' : 'PROTOCOL_MISMATCH',
         message:
-          code === CLOSE.PROTOCOL_MISMATCH ? 'This page is out of date. Reload to keep editing.' : code === CLOSE.ACCESS_REVOKED ? 'You no longer have access to this workspace.' : 'This sheet is not available.',
+          code === CLOSE.PROTOCOL_MISMATCH
+            ? 'This page is out of date. Reload to keep editing.'
+            : code === CLOSE.ACCESS_REVOKED
+              ? 'You no longer have access to this workspace.'
+              : 'This sheet is not available.',
       };
       this.set({ status: 'failed', failure, canEdit: false });
       return;
@@ -239,7 +246,11 @@ export class CollabProvider {
         this.refreshedOnce = true;
         const ok = await tryRefresh();
         if (!ok && code === CLOSE.UNAUTHENTICATED) {
-          this.set({ status: 'failed', failure: { code: 'UNAUTHENTICATED', message: 'You are signed out. Sign in again to keep editing.' }, canEdit: false });
+          this.set({
+            status: 'failed',
+            failure: { code: 'UNAUTHENTICATED', message: 'You are signed out. Sign in again to keep editing.' },
+            canEdit: false,
+          });
           return;
         }
       }
@@ -381,8 +392,10 @@ export class CollabProvider {
         this.set({ notice: `Not saved to history: ${msg.message}` });
         return;
       case 'error':
-        if (msg.code === 'READ_ONLY') this.set({ canEdit: false, notice: 'You can view this sheet but not edit it. Your last change was not applied.' });
-        else if (['ACCESS_REVOKED', 'NOT_FOUND', 'UNAUTHENTICATED'].includes(msg.code)) this.set({ failure: { code: msg.code, message: msg.message } });
+        if (msg.code === 'READ_ONLY')
+          this.set({ canEdit: false, notice: 'You can view this sheet but not edit it. Your last change was not applied.' });
+        else if (['ACCESS_REVOKED', 'NOT_FOUND', 'UNAUTHENTICATED'].includes(msg.code))
+          this.set({ failure: { code: msg.code, message: msg.message } });
         else this.set({ notice: msg.message });
         return;
       default:

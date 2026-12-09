@@ -187,7 +187,8 @@ export class Room {
     if (origin === 'redis' || origin === 'load') return;
     // Local change (a client of this instance, or a REST save): persist it and tell other instances.
     const conn = origin instanceof Conn ? origin : null;
-    const userId = conn?.userId ?? (typeof origin === 'object' && origin && 'userId' in origin ? String((origin as { userId: string }).userId) : null);
+    const userId =
+      conn?.userId ?? (typeof origin === 'object' && origin && 'userId' in origin ? String((origin as { userId: string }).userId) : null);
     if (userId) this.lastEditor = userId;
     this.pending.push({ update, conn, n: conn?.received ?? 0, userId });
     this.hub.relay(this.sheetId, RELAY_UPDATE, update);
@@ -278,7 +279,9 @@ export class Room {
    * Materialize the shared document and write it to the validated head (sheet_contents). The CRDT log
    * is persisted first, so the head never contains something the log could lose.
    */
-  async snapshot(opts: { checkpoint?: boolean; label?: string | null; actor?: Actor } = {}): Promise<Awaited<ReturnType<SheetContentService['writeFromCollaboration']>>> {
+  async snapshot(
+    opts: { checkpoint?: boolean; label?: string | null; actor?: Actor } = {},
+  ): Promise<Awaited<ReturnType<SheetContentService['writeFromCollaboration']>>> {
     if (this.snapshotTimer) {
       clearTimeout(this.snapshotTimer);
       this.snapshotTimer = null;
@@ -489,7 +492,8 @@ export class CollabHub {
     loaded.doc.destroy();
     if (!updates.length) return;
     const merged = Y.mergeUpdates(updates);
-    if (await store.appendUpdate(this.pool, workspaceId, sheetId, loaded.epoch, merged, actor.userId)) this.relay(sheetId, RELAY_UPDATE, merged);
+    if (await store.appendUpdate(this.pool, workspaceId, sheetId, loaded.epoch, merged, actor.userId))
+      this.relay(sheetId, RELAY_UPDATE, merged);
   }
 
   async afterEpochReset(_workspaceId: string, sheetId: string, epoch: number) {
@@ -517,10 +521,10 @@ export class CollabHub {
       content = materialize(loaded.doc, sheet.type, { mode: 'storage' });
       loaded.doc.destroy();
     } else {
-      const { rows } = await this.pool.query<{ content: unknown }>('SELECT content FROM sheet_contents WHERE workspace_id = $1 AND sheet_id = $2', [
-        workspaceId,
-        sheetId,
-      ]);
+      const { rows } = await this.pool.query<{ content: unknown }>(
+        'SELECT content FROM sheet_contents WHERE workspace_id = $1 AND sheet_id = $2',
+        [workspaceId, sheetId],
+      );
       content = upgradeSheetContent(sheet.type, rows[0]!.content);
     }
     const res = await this.contents.writeFromCollaboration(actor, workspaceId, sheetId, content, { checkpoint: true, label });
@@ -603,10 +607,10 @@ export class CollabHub {
       c.control({ t: 'error', code: 'ACCESS_REVOKED', message: 'You no longer have access to this workspace' });
       return c.close(CLOSE.ACCESS_REVOKED, 'access revoked');
     }
-    const { rows } = await this.pool.query<{ status: 'ACTIVE' | 'ARCHIVED' }>('SELECT status FROM sheets WHERE workspace_id = $1 AND id = $2', [
-      c.room.workspaceId,
-      c.room.sheetId,
-    ]);
+    const { rows } = await this.pool.query<{ status: 'ACTIVE' | 'ARCHIVED' }>(
+      'SELECT status FROM sheets WHERE workspace_id = $1 AND id = $2',
+      [c.room.workspaceId, c.room.sheetId],
+    );
     if (!rows[0]) {
       c.control({ t: 'error', code: 'NOT_FOUND', message: 'This sheet no longer exists' });
       return c.close(CLOSE.NOT_FOUND, 'not found');
@@ -632,7 +636,12 @@ export class CollabHub {
     let gotHello = false;
 
     const onMessage = (data: Buffer | ArrayBuffer | Buffer[]) => {
-      const buf = data instanceof ArrayBuffer ? new Uint8Array(data) : Array.isArray(data) ? new Uint8Array(Buffer.concat(data)) : new Uint8Array(data);
+      const buf =
+        data instanceof ArrayBuffer
+          ? new Uint8Array(data)
+          : Array.isArray(data)
+            ? new Uint8Array(Buffer.concat(data))
+            : new Uint8Array(data);
       if (!gotHello) {
         try {
           const msg = buf[0] === MSG_CONTROL ? (JSON.parse(new TextDecoder().decode(buf.subarray(1))) as ControlMessage) : null;
@@ -658,10 +667,12 @@ export class CollabHub {
         c.close(CLOSE.RATE_LIMITED, 'rate limited');
         return;
       }
-      chain = chain.then(() => this.handle(c, buf)).catch((err) => {
-        this.log.debug({ err }, 'collab: bad message');
-        c.close(CLOSE.BAD_MESSAGE, 'bad message');
-      });
+      chain = chain
+        .then(() => this.handle(c, buf))
+        .catch((err) => {
+          this.log.debug({ err }, 'collab: bad message');
+          c.close(CLOSE.BAD_MESSAGE, 'bad message');
+        });
     };
     socket.on('message', onMessage);
 
@@ -705,7 +716,8 @@ export class CollabHub {
     if (socket.readyState !== 1) return;
 
     const room = await this.join(sheet);
-    if (room.conns.size >= this.opts.maxConnectionsPerRoom) return fail(CLOSE.TOO_MANY_CONNECTIONS, 'TOO_MANY_CONNECTIONS', 'Too many people in this sheet');
+    if (room.conns.size >= this.opts.maxConnectionsPerRoom)
+      return fail(CLOSE.TOO_MANY_CONNECTIONS, 'TOO_MANY_CONNECTIONS', 'Too many people in this sheet');
     const peer: PeerUser = { id: auth.userId, name, color: colorForUser(auth.userId) };
     const c = new Conn(socket, auth.userId, auth.sessionId, peer, room);
     c.role = role;
@@ -819,9 +831,15 @@ export class CollabHub {
         out.push({ id, clock, state: 'null' });
         continue;
       }
-      const s = state as { cursor?: { field?: unknown; anchor?: unknown; head?: unknown } | null; focus?: { itemId?: unknown; field?: unknown } | null };
+      const s = state as {
+        cursor?: { field?: unknown; anchor?: unknown; head?: unknown } | null;
+        focus?: { itemId?: unknown; field?: unknown } | null;
+      };
       const cursor =
-        s.cursor && typeof s.cursor.field === 'string' && FIELD.test(s.cursor.field) && JSON.stringify([s.cursor.anchor, s.cursor.head]).length <= 600
+        s.cursor &&
+        typeof s.cursor.field === 'string' &&
+        FIELD.test(s.cursor.field) &&
+        JSON.stringify([s.cursor.anchor, s.cursor.head]).length <= 600
           ? { field: s.cursor.field, anchor: s.cursor.anchor ?? null, head: s.cursor.head ?? null }
           : null;
       const focus =
@@ -877,10 +895,10 @@ export class CollabHub {
         WHERE m.workspace_id = $1 AND m.user_id = ANY($2::uuid[]) ORDER BY u.display_name, m.user_id`,
       [workspaceId, [...seen.keys()]],
     );
-    const { rows: sheets } = await this.pool.query<{ id: string }>('SELECT id FROM sheets WHERE workspace_id = $1 AND id = ANY($2::uuid[])', [
-      workspaceId,
-      [...new Set([...seen.values()].flatMap((s) => [...s]))],
-    ]);
+    const { rows: sheets } = await this.pool.query<{ id: string }>(
+      'SELECT id FROM sheets WHERE workspace_id = $1 AND id = ANY($2::uuid[])',
+      [workspaceId, [...new Set([...seen.values()].flatMap((s) => [...s]))]],
+    );
     const validSheets = new Set(sheets.map((s) => s.id));
     return rows.map((r) => ({
       userId: r.user_id,

@@ -70,7 +70,11 @@ async function newUser(name) {
 const call = (page, method, path, body) =>
   page.evaluate(
     async ([m, p, b]) => {
-      const r = await fetch(`/api/v1${p}`, { method: m, headers: b ? { 'content-type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined });
+      const r = await fetch(`/api/v1${p}`, {
+        method: m,
+        headers: b ? { 'content-type': 'application/json' } : {},
+        body: b ? JSON.stringify(b) : undefined,
+      });
       return { status: r.status, body: r.status === 204 ? null : await r.json() };
     },
     [method, path, body],
@@ -118,7 +122,13 @@ try {
   const blockA = randomUUID();
   const blockB = randomUUID();
   const head = (await call(A, 'GET', `/workspaces/${ws}/sheets/${sheet}/content`)).body;
-  const content = { schemaVersion: 2, blocks: [ { id: blockA, type: 'paragraph', spans: [{ text: 'We launch on Monday' }] }, { id: blockB, type: 'paragraph', spans: [{ text: 'Budget stays at 10k' }] } ] };
+  const content = {
+    schemaVersion: 2,
+    blocks: [
+      { id: blockA, type: 'paragraph', spans: [{ text: 'We launch on Monday' }] },
+      { id: blockB, type: 'paragraph', spans: [{ text: 'Budget stays at 10k' }] },
+    ],
+  };
   assert.equal((await call(A, 'PUT', `/workspaces/${ws}/sheets/${sheet}/content`, { baseVersion: head.version, content })).status, 200);
 
   // 3. Ann comments on block 2 and mentions Ben with the @ picker. Ben's badge goes up live.
@@ -181,7 +191,10 @@ try {
   // 8. Deleting the anchored block: the thread stays readable as detached with its original quote.
   const head2 = (await call(A, 'GET', `/workspaces/${ws}/sheets/${sheet}/content`)).body;
   const kept = { schemaVersion: 2, blocks: head2.content.blocks.filter((b) => b.id !== blockB) };
-  assert.equal((await call(A, 'PUT', `/workspaces/${ws}/sheets/${sheet}/content`, { baseVersion: head2.version, content: kept })).status, 200);
+  assert.equal(
+    (await call(A, 'PUT', `/workspaces/${ws}/sheets/${sheet}/content`, { baseVersion: head2.version, content: kept })).status,
+    200,
+  );
   await B.reload();
   await B.getByRole('button', { name: /Resolved \(1\)/ }).click();
   const detached = B.locator('li.thread.detached').first();
@@ -197,7 +210,12 @@ try {
   const bh = (await call(A, 'GET', `/workspaces/${ws}/sheets/${board}/content`)).body;
   await call(A, 'PUT', `/workspaces/${ws}/sheets/${board}/content`, {
     baseVersion: bh.version,
-    content: { schemaVersion: 2, columns: [{ id: col, name: 'To do', category: 'todo' }], labels: [], tasks: [{ id: task, columnId: col, title: 'Write launch notes', description: '', assigneeIds: [], dueDate: null, labelIds: [] }] },
+    content: {
+      schemaVersion: 2,
+      columns: [{ id: col, name: 'To do', category: 'todo' }],
+      labels: [],
+      tasks: [{ id: task, columnId: col, title: 'Write launch notes', description: '', assigneeIds: [], dueDate: null, labelIds: [] }],
+    },
   });
   await A.goto(`${WEB}/w/${ws}/s/${board}`);
   await A.getByRole('status').filter({ hasText: 'Live: all changes saved' }).waitFor({ timeout: 15_000 });
@@ -205,13 +223,23 @@ try {
   await A.locator(`[data-item-id="${task}"]`).getByLabel('Ben').check();
   await waitUnread(B, (n) => n === benBeforeAssign + 1, 'Ben is notified of the assignment');
   const hist = await call(A, 'GET', `/workspaces/${ws}/sheets/${board}/assignment-history?taskId=${task}`);
-  assert.deepEqual(hist.body.items.map((h) => [h.action, h.userId, h.source]), [['assigned', benId, 'live']]);
+  assert.deepEqual(
+    hist.body.items.map((h) => [h.action, h.userId, h.source]),
+    [['assigned', benId, 'live']],
+  );
   const forged = await call(A, 'PUT', `/workspaces/${ws}/sheets/${board}/content`, {
     baseVersion: (await call(A, 'GET', `/workspaces/${ws}/sheets/${board}/content`)).body.version,
-    content: { schemaVersion: 2, columns: [{ id: col, name: 'To do', category: 'todo' }], labels: [], tasks: [{ id: task, columnId: col, title: 'x', description: '', assigneeIds: [randomUUID()], dueDate: null, labelIds: [] }] },
+    content: {
+      schemaVersion: 2,
+      columns: [{ id: col, name: 'To do', category: 'todo' }],
+      labels: [],
+      tasks: [{ id: task, columnId: col, title: 'x', description: '', assigneeIds: [randomUUID()], dueDate: null, labelIds: [] }],
+    },
   });
   assert.equal(forged.body.error?.code, 'INVALID_ASSIGNEE');
-  step('Ann ticked Ben as assignee in the live board; the assignment was recorded (source "live") and Ben was notified; a forged assignee id was refused');
+  step(
+    'Ann ticked Ben as assignee in the live board; the assignment was recorded (source "live") and Ben was notified; a forged assignee id was refused',
+  );
 
   // 10. Role change: Ben becomes a viewer; his open comments panel loses the comment box at once.
   await B.goto(`${WEB}/w/${ws}/s/${sheet}?comments=1`);
@@ -221,21 +249,34 @@ try {
   await A.getByLabel('Role of Ben').selectOption('VIEWER');
   await B.getByText('Your role can read comments but not add them.').waitFor({ timeout: 10_000 });
   await waitUnread(B, (n) => n === benBeforeRole + 1, 'Ben is told about the role change');
-  const denied = await call(B, 'POST', `/workspaces/${ws}/sheets/${sheet}/threads`, { anchor: { kind: 'sheet' }, body: 'still here?', clientRequestId: randomUUID() });
+  const denied = await call(B, 'POST', `/workspaces/${ws}/sheets/${sheet}/threads`, {
+    anchor: { kind: 'sheet' },
+    body: 'still here?',
+    clientRequestId: randomUUID(),
+  });
   assert.equal(denied.status, 403);
-  step('Ann made Ben a viewer: his comment box disappeared live, he got a "role changed" notification, and a direct comment request got 403');
+  step(
+    'Ann made Ben a viewer: his comment box disappeared live, he got a "role changed" notification, and a direct comment request got 403',
+  );
 
   // 11. Removal: Ben is told, and loses access.
   await A.getByRole('button', { name: 'Remove Ben' }).click();
   await A.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
   await A.locator(`tr[data-member-id="${benId}"]`).waitFor({ state: 'detached' });
   await B.locator('.bell > button').click();
-  await B.locator('[data-notification-type="permission_change"]').getByText(/removed you from Day 4 Team/).waitFor({ timeout: 10_000 });
+  await B.locator('[data-notification-type="permission_change"]')
+    .getByText(/removed you from Day 4 Team/)
+    .waitFor({ timeout: 10_000 });
   const gone = await call(B, 'GET', `/workspaces/${ws}/sheets/${sheet}/threads`);
   assert.equal(gone.status, 404);
   const list = (await call(B, 'GET', '/notifications?limit=50')).body.items;
-  assert.ok(list.every((n) => n.type === 'permission_change'), 'only permission changes from a workspace Ben left stay visible');
-  step('Ann removed Ben: he got the removal notice live, his mention/assignment notifications from that workspace are hidden, and comments return 404');
+  assert.ok(
+    list.every((n) => n.type === 'permission_change'),
+    'only permission changes from a workspace Ben left stay visible',
+  );
+  step(
+    'Ann removed Ben: he got the removal notice live, his mention/assignment notifications from that workspace are hidden, and comments return 404',
+  );
 
   // 12. Mark all read.
   await B.getByRole('button', { name: 'Mark all read' }).click();
@@ -244,7 +285,8 @@ try {
 
   // 13. Audit trail for the permission changes.
   const audit = (await call(A, 'GET', `/workspaces/${ws}/audit-events?limit=50`)).body.items.map((e) => e.action);
-  for (const a of ['invitation.created', 'invitation.accepted', 'member.role_changed', 'member.removed']) assert.ok(audit.includes(a), `audit has ${a}`);
+  for (const a of ['invitation.created', 'invitation.accepted', 'member.role_changed', 'member.removed'])
+    assert.ok(audit.includes(a), `audit has ${a}`);
   step('audit log contains invitation.created, invitation.accepted, member.role_changed and member.removed');
   await A.screenshot({ path: `${SHOTS}/members.png`, fullPage: true });
 } catch (e) {

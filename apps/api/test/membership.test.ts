@@ -14,7 +14,12 @@ let base: string;
 let t: Awaited<ReturnType<typeof setupTeam>>;
 const m = (path = '') => `/api/v1/workspaces/${t.ws}${path}`;
 const audit = async (action: string) =>
-  (await pool.query('SELECT actor_user_id, target_id, metadata FROM audit_events WHERE workspace_id = $1 AND action = $2 ORDER BY id DESC', [t.ws, action])).rows;
+  (
+    await pool.query(
+      'SELECT actor_user_id, target_id, metadata FROM audit_events WHERE workspace_id = $1 AND action = $2 ORDER BY id DESC',
+      [t.ws, action],
+    )
+  ).rows;
 
 beforeAll(async () => {
   ctx = await createTestApp({ ...DAY4_TEST_ENV, OUTBOX_WORKER_ENABLED: 'false', COLLAB_AUTH_RECHECK_MS: '60000' });
@@ -61,7 +66,9 @@ describe('invitations', () => {
     expect((await t.editor.client.req('POST', m('/invitations'), { email: 'a@example.test', role: 'VIEWER' })).statusCode).toBe(403);
     expect((await t.outsider.client.req('POST', m('/invitations'), { email: 'a@example.test', role: 'VIEWER' })).statusCode).toBe(404);
     expect((await t.owner.client.req('POST', m('/invitations'), { email: 'a@example.test', role: 'OWNER' })).statusCode).toBe(400);
-    expect((await t.owner.client.req('POST', m('/invitations'), { email: t.viewer.email, role: 'EDITOR' })).json().error.code).toBe('ALREADY_MEMBER');
+    expect((await t.owner.client.req('POST', m('/invitations'), { email: t.viewer.email, role: 'EDITOR' })).json().error.code).toBe(
+      'ALREADY_MEMBER',
+    );
 
     const later = await signup(ctx.app, 'mem-later');
     const inv = (await t.owner.client.req('POST', m('/invitations'), { email: later.email, role: 'VIEWER' })).json();
@@ -110,8 +117,14 @@ describe('owner-only changes', () => {
     expect(members.find((x) => x.userId === t.owner.id)?.role).toBe('ADMIN');
     expect((await audit('workspace.ownership_transferred'))[0]).toMatchObject({ actor_user_id: t.owner.id, target_id: t.editor.id });
     await new OutboxWorker(pool).drain();
-    const n = await pool.query(`SELECT user_id, payload->>'change' AS change FROM notifications WHERE workspace_id = $1 AND payload->>'change' LIKE 'ownership%'`, [t.ws]);
-    expect(n.rows.map((r) => `${r.user_id === t.editor.id ? 'new' : 'old'}:${r.change}`).sort()).toEqual(['new:ownership_received', 'old:ownership_given']);
+    const n = await pool.query(
+      `SELECT user_id, payload->>'change' AS change FROM notifications WHERE workspace_id = $1 AND payload->>'change' LIKE 'ownership%'`,
+      [t.ws],
+    );
+    expect(n.rows.map((r) => `${r.user_id === t.editor.id ? 'new' : 'old'}:${r.change}`).sort()).toEqual([
+      'new:ownership_received',
+      'old:ownership_given',
+    ]);
     // The previous owner is now an admin and cannot transfer again.
     expect((await t.owner.client.req('POST', m('/transfer-ownership'), { userId: t.owner.id })).statusCode).toBe(403);
     // Give it back so later tests keep their roles.

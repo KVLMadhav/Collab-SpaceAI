@@ -34,6 +34,8 @@ export class ApiError extends Error {
     public code: string,
     message: string,
     public details?: unknown,
+    /** Seconds from the Retry-After header (rate limits). */
+    public retryAfter?: number,
   ) {
     super(message);
   }
@@ -74,7 +76,14 @@ export async function api<T>(method: string, path: string, body?: unknown, retry
   const data: unknown = await res.json().catch(() => null);
   if (!res.ok) {
     const err = (data as ErrorBody | null)?.error;
-    throw new ApiError(res.status, err?.code ?? 'HTTP_ERROR', err?.message ?? `Request failed (${res.status})`, err?.details);
+    const retryAfter = Number(res.headers.get('retry-after'));
+    throw new ApiError(
+      res.status,
+      err?.code ?? 'HTTP_ERROR',
+      err?.message ?? `Request failed (${res.status})`,
+      err?.details,
+      Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined,
+    );
   }
   return data as T;
 }
@@ -88,13 +97,18 @@ const aiBase = (id: string) => `/workspaces/${id}/ai`;
 
 export const client = {
   // Day 5: workspace-aware assistant (advisory; task proposals need explicit acceptance)
-  aiSearch: (id: string, q: string) => api<{ results: AiSourceDto[]; ranking: string }>('GET', `${aiBase(id)}/search?q=${encodeURIComponent(q)}`),
+  aiSearch: (id: string, q: string) =>
+    api<{ results: AiSourceDto[]; ranking: string }>('GET', `${aiBase(id)}/search?q=${encodeURIComponent(q)}`),
   aiAsk: (id: string, question: string) => api<AiAnswerResponse>('POST', `${aiBase(id)}/ask`, { question }),
   aiSummary: (id: string) => api<AiSummaryResponse>('POST', `${aiBase(id)}/summary`),
   aiDecisions: (id: string) => api<AiDecisionsResponse>('POST', `${aiBase(id)}/decisions`),
-  aiProposeTasks: (id: string, focus?: string) => api<AiTaskProposalsResponse>('POST', `${aiBase(id)}/task-proposals`, focus ? { focus } : {}),
-  aiAcceptProposal: (id: string, proposalId: string, body: { sheetId: string; columnId: string; title?: string; assigneeIds: string[]; dueDate?: string | null }) =>
-    api<{ taskId: string; sheetId: string; created: boolean }>('POST', `${aiBase(id)}/task-proposals/${proposalId}/accept`, body),
+  aiProposeTasks: (id: string, focus?: string) =>
+    api<AiTaskProposalsResponse>('POST', `${aiBase(id)}/task-proposals`, focus ? { focus } : {}),
+  aiAcceptProposal: (
+    id: string,
+    proposalId: string,
+    body: { sheetId: string; columnId: string; title?: string; assigneeIds: string[]; dueDate?: string | null },
+  ) => api<{ taskId: string; sheetId: string; created: boolean }>('POST', `${aiBase(id)}/task-proposals/${proposalId}/accept`, body),
   aiDismissProposal: (id: string, proposalId: string) => api<void>('POST', `${aiBase(id)}/task-proposals/${proposalId}/dismiss`),
   me: () => api<{ user: UserDto }>('GET', '/auth/me'),
   login: (email: string, password: string) => api<{ user: UserDto }>('POST', '/auth/login', { email, password }),
@@ -105,14 +119,10 @@ export const client = {
   createWorkspace: (name: string) => api<WorkspaceDto>('POST', '/workspaces', { name }),
   workspace: (id: string) => api<WorkspaceDto>('GET', `/workspaces/${id}`),
   members: (id: string) => api<{ items: MemberDto[] }>('GET', `/workspaces/${id}/members`),
-  sheets: (id: string, status: 'ACTIVE' | 'ARCHIVED') =>
-    api<Page<SheetDto>>('GET', `/workspaces/${id}/sheets?limit=100&status=${status}`),
-  createSheet: (id: string, type: SheetType, title: string) =>
-    api<SheetDto>('POST', `/workspaces/${id}/sheets`, { type, title }),
-  renameSheet: (id: string, sheetId: string, title: string) =>
-    api<SheetDto>('PATCH', `/workspaces/${id}/sheets/${sheetId}`, { title }),
-  moveSheet: (id: string, sheetId: string, index: number) =>
-    api<SheetDto>('POST', `/workspaces/${id}/sheets/${sheetId}/move`, { index }),
+  sheets: (id: string, status: 'ACTIVE' | 'ARCHIVED') => api<Page<SheetDto>>('GET', `/workspaces/${id}/sheets?limit=100&status=${status}`),
+  createSheet: (id: string, type: SheetType, title: string) => api<SheetDto>('POST', `/workspaces/${id}/sheets`, { type, title }),
+  renameSheet: (id: string, sheetId: string, title: string) => api<SheetDto>('PATCH', `/workspaces/${id}/sheets/${sheetId}`, { title }),
+  moveSheet: (id: string, sheetId: string, index: number) => api<SheetDto>('POST', `/workspaces/${id}/sheets/${sheetId}/move`, { index }),
   archiveSheet: (id: string, sheetId: string) => api<SheetDto>('POST', `/workspaces/${id}/sheets/${sheetId}/archive`),
   restoreSheet: (id: string, sheetId: string) => api<SheetDto>('POST', `/workspaces/${id}/sheets/${sheetId}/restore`),
   sheet: (id: string, sheetId: string) => api<SheetDto>('GET', `/workspaces/${id}/sheets/${sheetId}`),
@@ -147,16 +157,24 @@ export const client = {
   setResolved: (id: string, sheetId: string, threadId: string, resolved: boolean) =>
     api<ThreadDto>('POST', `/workspaces/${id}/sheets/${sheetId}/threads/${threadId}/${resolved ? 'resolve' : 'reopen'}`),
   assignmentHistory: (id: string, sheetId: string, taskId?: string) =>
-    api<{ items: AssignmentEventDto[] }>('GET', `/workspaces/${id}/sheets/${sheetId}/assignment-history${taskId ? `?taskId=${taskId}` : ''}`),
+    api<{ items: AssignmentEventDto[] }>(
+      'GET',
+      `/workspaces/${id}/sheets/${sheetId}/assignment-history${taskId ? `?taskId=${taskId}` : ''}`,
+    ),
   notifications: (before?: string) =>
-    api<{ items: NotificationDto[]; nextBefore: string | null; unreadCount: number }>('GET', `/notifications?limit=20${before ? `&before=${before}` : ''}`),
+    api<{ items: NotificationDto[]; nextBefore: string | null; unreadCount: number }>(
+      'GET',
+      `/notifications?limit=20${before ? `&before=${before}` : ''}`,
+    ),
   markRead: (ids: string[]) => api<{ unreadCount: number }>('POST', '/notifications/read', { ids }),
   markAllRead: (upTo?: string) => api<{ unreadCount: number }>('POST', '/notifications/read-all', upTo ? { upTo } : {}),
   preferences: () => api<{ items: NotificationPreferenceDto[] }>('GET', '/notifications/preferences'),
   updatePreferences: (items: Array<{ type: NotificationType; inApp: boolean; email: boolean }>) =>
     api<{ items: NotificationPreferenceDto[] }>('PUT', '/notifications/preferences', { items }),
-  addMember: (id: string, email: string, role: WorkspaceRole) => api<{ userId: string; role: WorkspaceRole }>('POST', `/workspaces/${id}/members`, { email, role }),
-  changeRole: (id: string, userId: string, role: WorkspaceRole) => api<{ userId: string; role: WorkspaceRole }>('PATCH', `/workspaces/${id}/members/${userId}`, { role }),
+  addMember: (id: string, email: string, role: WorkspaceRole) =>
+    api<{ userId: string; role: WorkspaceRole }>('POST', `/workspaces/${id}/members`, { email, role }),
+  changeRole: (id: string, userId: string, role: WorkspaceRole) =>
+    api<{ userId: string; role: WorkspaceRole }>('PATCH', `/workspaces/${id}/members/${userId}`, { role }),
   removeMember: (id: string, userId: string) => api<void>('DELETE', `/workspaces/${id}/members/${userId}`),
   transferOwnership: (id: string, userId: string) => api<{ ownerId: string }>('POST', `/workspaces/${id}/transfer-ownership`, { userId }),
   invitations: (id: string) => api<{ items: InvitationDto[] }>('GET', `/workspaces/${id}/invitations`),

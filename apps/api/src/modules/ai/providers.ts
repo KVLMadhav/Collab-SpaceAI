@@ -17,6 +17,9 @@ export function buildAiProviders(c: Config): AiProviders {
     c.AI_EMBEDDING_PROVIDER === 'http'
       ? new HttpEmbeddingProvider(c.AI_EMBEDDING_URL!, c.AI_EMBEDDING_API_KEY!, c.AI_EMBEDDING_MODEL, c.AI_EMBEDDING_DIM, c.AI_TIMEOUT_MS)
       : new FakeEmbeddingProvider(c.AI_EMBEDDING_DIM);
-  const chat = c.AI_CHAT_PROVIDER === 'anthropic' ? new AnthropicChatProvider(c.ANTHROPIC_API_KEY!, c.AI_CHAT_MODEL, c.AI_MAX_OUTPUT_TOKENS) : new FakeChatProvider();
+  const chat =
+    c.AI_CHAT_PROVIDER === 'anthropic'
+      ? new AnthropicChatProvider(c.ANTHROPIC_API_KEY!, c.AI_CHAT_MODEL, c.AI_MAX_OUTPUT_TOKENS)
+      : new FakeChatProvider();
   return { embedder, chat };
 }

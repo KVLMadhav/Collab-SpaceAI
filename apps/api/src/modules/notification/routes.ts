@@ -22,8 +22,10 @@ export function notificationRoutes(notifications: NotificationService, streams: 
     const tags = ['notifications'];
     const unread = z.object({ unreadCount: z.number().int() });
 
-    r.get('/notifications', { schema: { tags, querystring: listNotificationsQuery, response: { 200: notificationPageDto } } }, async (req) =>
-      notifications.list(authOf(req).userId, req.query),
+    r.get(
+      '/notifications',
+      { schema: { tags, querystring: listNotificationsQuery, response: { 200: notificationPageDto } } },
+      async (req) => notifications.list(authOf(req).userId, req.query),
     );
 
     r.get('/notifications/unread-count', { schema: { tags, response: { 200: unread } } }, async (req) => ({
@@ -38,9 +40,13 @@ export function notificationRoutes(notifications: NotificationService, streams: 
       notifications.markAllRead(authOf(req).userId, req.body.upTo),
     );
 
-    r.get('/notifications/preferences', { schema: { tags, response: { 200: z.object({ items: z.array(notificationPreferenceDto) }) } } }, async (req) => ({
-      items: await notifications.preferences(authOf(req).userId),
-    }));
+    r.get(
+      '/notifications/preferences',
+      { schema: { tags, response: { 200: z.object({ items: z.array(notificationPreferenceDto) }) } } },
+      async (req) => ({
+        items: await notifications.preferences(authOf(req).userId),
+      }),
+    );
 
     r.put(
       '/notifications/preferences',
@@ -54,7 +60,17 @@ export function notificationRoutes(notifications: NotificationService, streams: 
      */
     r.get(
       '/notifications/stream',
-      { schema: { tags, querystring: z.object({ after: z.string().regex(/^\d{1,19}$/).optional() }) } },
+      {
+        schema: {
+          tags,
+          querystring: z.object({
+            after: z
+              .string()
+              .regex(/^\d{1,19}$/)
+              .optional(),
+          }),
+        },
+      },
       async (req, reply) => {
         const auth = authOf(req);
         const header = req.headers['last-event-id'];

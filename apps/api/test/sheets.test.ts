@@ -49,7 +49,9 @@ describe('sheet catalog', () => {
     const seen: string[] = [];
     let cursor: string | null = null;
     do {
-      const page: { items: { title: string }[]; nextCursor: string | null } = (await owner.req('GET', `${base()}?limit=2${cursor ? `&cursor=${cursor}` : ''}`)).json();
+      const page: { items: { title: string }[]; nextCursor: string | null } = (
+        await owner.req('GET', `${base()}?limit=2${cursor ? `&cursor=${cursor}` : ''}`)
+      ).json();
       expect(page.items.length).toBeLessThanOrEqual(2);
       seen.push(...page.items.map((s: { title: string }) => s.title));
       cursor = page.nextCursor;
@@ -65,25 +67,19 @@ describe('sheet catalog', () => {
     const table = list.find((s) => s.title === 'TABLE')!;
     expect((await owner.req('POST', `${base()}/${table.id}/move`, { index: 999 })).statusCode).toBe(200); // clamped to end
     expect(await titles()).toEqual(['NOTE', 'RICH_TEXT', 'TASK_BOARD', 'DIAGRAM', 'TABLE']);
-    const dupes = await pool.query(
-      'SELECT position, count(*) FROM sheets WHERE workspace_id = $1 GROUP BY position HAVING count(*) > 1',
-      [ws],
-    );
+    const dupes = await pool.query('SELECT position, count(*) FROM sheets WHERE workspace_id = $1 GROUP BY position HAVING count(*) > 1', [
+      ws,
+    ]);
     expect(dupes.rowCount).toBe(0);
   });
 
   it('keeps positions unique under concurrent creates and moves', async () => {
-    const created = await Promise.all(
-      Array.from({ length: 8 }, (_, i) => owner.req('POST', base(), { type: 'NOTE', title: `c${i}` })),
-    );
+    const created = await Promise.all(Array.from({ length: 8 }, (_, i) => owner.req('POST', base(), { type: 'NOTE', title: `c${i}` })));
     expect(created.every((r) => r.statusCode === 201)).toBe(true);
     const ids = created.map((r) => r.json().id as string);
     const moves = await Promise.all(ids.map((id, i) => owner.req('POST', `${base()}/${id}/move`, { index: i % 3 })));
     expect(moves.every((r) => r.statusCode === 200)).toBe(true);
-    const dupes = await pool.query(
-      'SELECT position FROM sheets WHERE workspace_id = $1 GROUP BY position HAVING count(*) > 1',
-      [ws],
-    );
+    const dupes = await pool.query('SELECT position FROM sheets WHERE workspace_id = $1 GROUP BY position HAVING count(*) > 1', [ws]);
     expect(dupes.rowCount).toBe(0);
     for (const id of ids) await owner.req('POST', `${base()}/${id}/archive`);
   });
@@ -115,7 +111,15 @@ describe('audit history', () => {
   it('records content-management and security actions without secrets', async () => {
     const res = await owner.req('GET', `/api/v1/workspaces/${ws}/audit-events?limit=100`);
     const actions = res.json().items.map((e: { action: string }) => e.action);
-    for (const a of ['workspace.created', 'sheet.created', 'sheet.moved', 'sheet.archived', 'sheet.restored', 'sheet.renamed', 'member.added']) {
+    for (const a of [
+      'workspace.created',
+      'sheet.created',
+      'sheet.moved',
+      'sheet.archived',
+      'sheet.restored',
+      'sheet.renamed',
+      'member.added',
+    ]) {
       expect(actions).toContain(a);
     }
     const all = await pool.query('SELECT action, metadata::text AS m FROM audit_events');

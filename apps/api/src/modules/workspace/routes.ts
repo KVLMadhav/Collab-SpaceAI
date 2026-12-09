@@ -34,22 +34,16 @@ export function workspaceRoutes(workspaces: WorkspaceService) {
     app.addHook('preHandler', app.requireAuth);
     const tags = ['workspaces'];
 
-    r.get(
-      '/workspaces',
-      { schema: { tags, querystring: paginationQuery, response: { 200: pageOf(workspaceDto) } } },
-      async (req) => workspaces.listForUser(authOf(req).userId, req.query.limit, req.query.cursor),
+    r.get('/workspaces', { schema: { tags, querystring: paginationQuery, response: { 200: pageOf(workspaceDto) } } }, async (req) =>
+      workspaces.listForUser(authOf(req).userId, req.query.limit, req.query.cursor),
     );
 
-    r.post(
-      '/workspaces',
-      { schema: { tags, body: createWorkspaceBody, response: { 201: workspaceDto } } },
-      async (req, reply) => reply.code(201).send(await workspaces.create(actorOf(req), req.body.name)),
+    r.post('/workspaces', { schema: { tags, body: createWorkspaceBody, response: { 201: workspaceDto } } }, async (req, reply) =>
+      reply.code(201).send(await workspaces.create(actorOf(req), req.body.name)),
     );
 
-    r.get(
-      '/workspaces/:workspaceId',
-      { schema: { tags, params: workspaceParams, response: { 200: workspaceDto } } },
-      async (req) => workspaces.get(actorOf(req), req.params.workspaceId),
+    r.get('/workspaces/:workspaceId', { schema: { tags, params: workspaceParams, response: { 200: workspaceDto } } }, async (req) =>
+      workspaces.get(actorOf(req), req.params.workspaceId),
     );
 
     r.patch(
@@ -72,7 +66,11 @@ export function workspaceRoutes(workspaces: WorkspaceService) {
       async (req, reply) =>
         reply
           .code(201)
-          .send(await workspaces.addMember(actorOf(req), req.params.workspaceId, req.body.email, req.body.role).finally(() => app.outbox.kick())),
+          .send(
+            await workspaces
+              .addMember(actorOf(req), req.params.workspaceId, req.body.email, req.body.role)
+              .finally(() => app.outbox.kick()),
+          ),
     );
 
     r.patch(
@@ -87,20 +85,23 @@ export function workspaceRoutes(workspaces: WorkspaceService) {
       },
     );
 
-    r.delete(
-      '/workspaces/:workspaceId/members/:userId',
-      { schema: { tags, params: memberParams } },
-      async (req, reply) => {
-        await workspaces.removeMember(actorOf(req), req.params.workspaceId, req.params.userId);
-        app.collab.notifyAuthChange({ workspaceId: req.params.workspaceId, userId: req.params.userId });
-        return reply.code(204).send();
-      },
-    );
+    r.delete('/workspaces/:workspaceId/members/:userId', { schema: { tags, params: memberParams } }, async (req, reply) => {
+      await workspaces.removeMember(actorOf(req), req.params.workspaceId, req.params.userId);
+      app.collab.notifyAuthChange({ workspaceId: req.params.workspaceId, userId: req.params.userId });
+      return reply.code(204).send();
+    });
 
     // ---------------------------------------------------------------- Day 4: ownership and invitations
     r.post(
       '/workspaces/:workspaceId/transfer-ownership',
-      { schema: { tags, params: workspaceParams, body: transferOwnershipBody, response: { 200: z.object({ ownerId: z.string().uuid(), previousOwnerRole: z.literal('ADMIN') }) } } },
+      {
+        schema: {
+          tags,
+          params: workspaceParams,
+          body: transferOwnershipBody,
+          response: { 200: z.object({ ownerId: z.string().uuid(), previousOwnerRole: z.literal('ADMIN') }) },
+        },
+      },
       async (req) => {
         const res = await workspaces.transferOwnership(actorOf(req), req.params.workspaceId, req.body.userId);
         // Both people's live connections pick up their new role at once.
@@ -114,7 +115,8 @@ export function workspaceRoutes(workspaces: WorkspaceService) {
     r.post(
       '/workspaces/:workspaceId/invitations',
       { schema: { tags, params: workspaceParams, body: createInvitationBody, response: { 201: createdInvitationDto } } },
-      async (req, reply) => reply.code(201).send(await workspaces.createInvitation(actorOf(req), req.params.workspaceId, req.body.email, req.body.role)),
+      async (req, reply) =>
+        reply.code(201).send(await workspaces.createInvitation(actorOf(req), req.params.workspaceId, req.body.email, req.body.role)),
     );
     r.get(
       '/workspaces/:workspaceId/invitations',
@@ -127,7 +129,13 @@ export function workspaceRoutes(workspaces: WorkspaceService) {
     });
     r.post(
       '/invitations/accept',
-      { schema: { tags, body: acceptInvitationBody, response: { 200: z.object({ workspaceId: z.string().uuid(), role: workspaceRoleSchema }) } } },
+      {
+        schema: {
+          tags,
+          body: acceptInvitationBody,
+          response: { 200: z.object({ workspaceId: z.string().uuid(), role: workspaceRoleSchema }) },
+        },
+      },
       async (req) => {
         const res = await workspaces.acceptInvitation(actorOf(req), req.body.token);
         app.collab.notifyAuthChange({ workspaceId: res.workspaceId, userId: authOf(req).userId });

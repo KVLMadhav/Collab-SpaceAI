@@ -74,10 +74,9 @@ export function createIdentityService(pool: pg.Pool, tokens: TokenService, refre
     },
 
     async login(input: { email: string; password: string }, meta: RequestMeta) {
-      const { rows } = await pool.query<UserRow>(
-        'SELECT id, email, display_name, password_hash FROM users WHERE email = $1',
-        [input.email],
-      );
+      const { rows } = await pool.query<UserRow>('SELECT id, email, display_name, password_hash FROM users WHERE email = $1', [
+        input.email,
+      ]);
       const row = rows[0];
       dummyHash ??= hash('not-a-real-password-placeholder', ARGON2_OPTIONS);
       const ok = await verify(row?.password_hash ?? (await dummyHash), input.password).catch(() => false);

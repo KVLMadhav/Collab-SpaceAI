@@ -146,7 +146,13 @@ export function NotificationBell() {
 
   return (
     <div className="bell" ref={panel}>
-      <button aria-expanded={open} aria-haspopup="true" onClick={() => setOpen((o) => !o)} aria-label={`Notifications, ${unread} unread`} data-unread={unread}>
+      <button
+        aria-expanded={open}
+        aria-haspopup="true"
+        onClick={() => setOpen((o) => !o)}
+        aria-label={`Notifications, ${unread} unread`}
+        data-unread={unread}
+      >
         🔔 <span className={`unread-badge${unread ? '' : ' zero'}`}>{unread}</span>
       </button>
       {open && (

@@ -46,15 +46,18 @@ export class TestPeer {
       this.sent++;
       this.sendRaw(this.syncFrame((e) => syncProtocol.writeUpdate(e, u)));
     });
-    this.awareness.on('update', ({ added, updated, removed }: { added: number[]; updated: number[]; removed: number[] }, origin: unknown) => {
-      if (origin === 'remote' || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
-      const changed = [...added, ...updated, ...removed].filter((id) => id === this.doc.clientID);
-      if (!changed.length) return;
-      const e = encoding.createEncoder();
-      encoding.writeVarUint(e, MSG_AWARENESS);
-      encoding.writeVarUint8Array(e, awarenessProtocol.encodeAwarenessUpdate(this.awareness, changed));
-      this.sendRaw(encoding.toUint8Array(e));
-    });
+    this.awareness.on(
+      'update',
+      ({ added, updated, removed }: { added: number[]; updated: number[]; removed: number[] }, origin: unknown) => {
+        if (origin === 'remote' || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+        const changed = [...added, ...updated, ...removed].filter((id) => id === this.doc.clientID);
+        if (!changed.length) return;
+        const e = encoding.createEncoder();
+        encoding.writeVarUint(e, MSG_AWARENESS);
+        encoding.writeVarUint8Array(e, awarenessProtocol.encodeAwarenessUpdate(this.awareness, changed));
+        this.sendRaw(encoding.toUint8Array(e));
+      },
+    );
   }
 
   private syncFrame(write: (e: encoding.Encoder) => void) {
