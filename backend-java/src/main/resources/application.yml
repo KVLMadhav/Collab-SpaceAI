@@ -26,8 +26,8 @@ spring:
     # Reuse apps/api/src/db/migrations unchanged (packaged under db/migration by the pom).
     # Their names are NNNN_name.sql, so: no "V" prefix and a single "_" separator.
     locations: classpath:db/migration
-    sql-migration-prefix: ""
-    sql-migration-separator: "_"
+    sql-migration-prefix: ''
+    sql-migration-separator: '_'
     validate-migration-naming: true
   jackson:
     default-property-inclusion: always

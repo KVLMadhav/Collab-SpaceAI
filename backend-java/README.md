@@ -11,12 +11,12 @@ It is a partial port. Everything from Day 3 onward, including the real-time WebS
 
 "Day 1 and Day 2" follows the project's day-by-day plan (the build workbook):
 
-| Day | In the plan | In this port |
-| --- | --- | --- |
-| 1 | Identity, sessions, workspaces, membership, roles, authorization, sheet catalog, audit | Built |
-| 2 | Sheet content schemas, optimistic concurrency, revisions and restore, links and backlinks | Built |
-| 3 | Real-time editing (WebSocket, Yjs), presence | **Not built** |
-| 4-7 | Comments, notifications, invitations, AI, metrics, deployment | **Not built** |
+| Day | In the plan                                                                               | In this port  |
+| --- | ----------------------------------------------------------------------------------------- | ------------- |
+| 1   | Identity, sessions, workspaces, membership, roles, authorization, sheet catalog, audit    | Built         |
+| 2   | Sheet content schemas, optimistic concurrency, revisions and restore, links and backlinks | Built         |
+| 3   | Real-time editing (WebSocket, Yjs), presence                                              | **Not built** |
+| 4-7 | Comments, notifications, invitations, AI, metrics, deployment                             | **Not built** |
 
 ## Architecture
 
@@ -110,17 +110,17 @@ port and the tests call it over HTTP with cookies, like the browser does. Withou
 suite at running servers with `CSA_TEST_JDBC_URL`, `CSA_TEST_DB_USER`, `CSA_TEST_DB_PASSWORD` and
 `CSA_TEST_REDIS_URL`.
 
-| Suite | Covers |
-| --- | --- |
-| `AuthTest` | cookies and hashing, duplicate email, same 401 for wrong password and unknown email, tampered tokens, refresh rotation and reuse detection, logout, login rate limit, origin check, malformed JSON |
-| `PasswordHasherTest` | verifies a hash produced by the TypeScript API's `@node-rs/argon2` |
-| `AuthorizationTest` | identical 404 for real and guessed IDs on 7 routes, cross-workspace sheet IDs, full role matrix, admin escalation limits, last owner, revocation on the next request, body cannot choose the user |
-| `WorkspaceTest` | create/rename/audit, cursor pagination, members by email |
-| `SheetCatalogTest` | all five types, move/archive/restore positions, rename validation, duplicate, delete rules, pagination |
-| `SheetContentTest` | save + ETag, stale conflict, invalid content per type, 413 size limit, checkpoints, compare, pagination, restore with sealing, autosave rule, DB-level immutability, links/backlinks scope, assignees, Day 1 upgrade, archived read-only |
-| `ContentSchemasTest` | schema port unit tests (no database) |
-| `GlobalRateLimitTest` | per-IP limit trips at the configured max, health exempt |
-| `MigrationAndHealthTest` | the five existing migrations apply unchanged, health, 404 shape, request IDs, 413/415 |
+| Suite                    | Covers                                                                                                                                                                                                                                   |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AuthTest`               | cookies and hashing, duplicate email, same 401 for wrong password and unknown email, tampered tokens, refresh rotation and reuse detection, logout, login rate limit, origin check, malformed JSON                                       |
+| `PasswordHasherTest`     | verifies a hash produced by the TypeScript API's `@node-rs/argon2`                                                                                                                                                                       |
+| `AuthorizationTest`      | identical 404 for real and guessed IDs on 7 routes, cross-workspace sheet IDs, full role matrix, admin escalation limits, last owner, revocation on the next request, body cannot choose the user                                        |
+| `WorkspaceTest`          | create/rename/audit, cursor pagination, members by email                                                                                                                                                                                 |
+| `SheetCatalogTest`       | all five types, move/archive/restore positions, rename validation, duplicate, delete rules, pagination                                                                                                                                   |
+| `SheetContentTest`       | save + ETag, stale conflict, invalid content per type, 413 size limit, checkpoints, compare, pagination, restore with sealing, autosave rule, DB-level immutability, links/backlinks scope, assignees, Day 1 upgrade, archived read-only |
+| `ContentSchemasTest`     | schema port unit tests (no database)                                                                                                                                                                                                     |
+| `GlobalRateLimitTest`    | per-IP limit trips at the configured max, health exempt                                                                                                                                                                                  |
+| `MigrationAndHealthTest` | the five existing migrations apply unchanged, health, 404 shape, request IDs, 413/415                                                                                                                                                    |
 
 Last local run: `mvn clean verify`, **56 tests, 0 failures, 0 errors, 0 skipped** (Docker 29,
 Testcontainers 1.21.4). There is no CI job for this module yet: the repository's workflow
