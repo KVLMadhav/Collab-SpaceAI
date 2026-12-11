@@ -270,3 +270,14 @@ CI (`.github/workflows/ci.yml`) runs the same commands on every pull request: fo
 against PostgreSQL and Redis service containers plus build and the AI eval; the Day 6 and Day 5 browser
 workflows; and the container stack (`docker compose --profile app up --wait`). Failure evidence (Playwright
 traces, screenshots, console and failed-request logs) is uploaded only when a browser job fails.
+
+## Java backend (partial port, Day 1 + Day 2)
+
+`backend-java/` is a Java 21 / Spring Boot 3.5 port of the Day 1 and Day 2 API: Argon2id auth with
+refresh-token rotation and reuse detection, workspaces and membership behind one authorization layer
+(the same 404 for real and guessed IDs), sheets with validated content, version history and restore,
+and Redis rate limiting. It reuses `apps/api/src/db/migrations` through Flyway and keeps the same REST
+paths and JSON shapes, and its tests run against real PostgreSQL and Redis via Testcontainers.
+
+It does **not** include the Day 3 WebSocket or anything later, so the React app's sheet editor does
+not work against it. Details, run steps and limitations: [backend-java/README.md](backend-java/README.md).
