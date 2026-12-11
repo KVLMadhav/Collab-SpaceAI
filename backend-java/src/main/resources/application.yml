@@ -1,0 +1,53 @@
+# Same environment variable names as the TypeScript API (apps/api/.env.example) where they exist.
+server:
+  port: ${PORT:4000}
+  address: ${HOST:127.0.0.1}
+  error:
+    whitelabel:
+      enabled: false
+
+spring:
+  application:
+    name: collab-space-api-java
+  main:
+    banner-mode: off
+  datasource:
+    url: ${JDBC_DATABASE_URL:jdbc:postgresql://localhost:5432/collab_space_java}
+    username: ${DATABASE_USER:collab}
+    password: ${DATABASE_PASSWORD:collab_local_dev}
+    hikari:
+      maximum-pool-size: 10
+      connection-timeout: 5000
+  data:
+    redis:
+      url: ${REDIS_URL:redis://localhost:6379}
+      timeout: 2s
+  flyway:
+    # Reuse apps/api/src/db/migrations unchanged (packaged under db/migration by the pom).
+    # Their names are NNNN_name.sql, so: no "V" prefix and a single "_" separator.
+    locations: classpath:db/migration
+    sql-migration-prefix: ""
+    sql-migration-separator: "_"
+    validate-migration-naming: true
+  jackson:
+    default-property-inclusion: always
+  mvc:
+    throw-exception-if-no-handler-found: true
+  web:
+    resources:
+      add-mappings: false
+
+csa:
+  jwt-secret: ${JWT_SECRET:}
+  access-token-ttl-seconds: ${ACCESS_TOKEN_TTL_SECONDS:900}
+  refresh-token-ttl-days: ${REFRESH_TOKEN_TTL_DAYS:30}
+  web-origin: ${WEB_ORIGIN:http://localhost:5173}
+  cookie-secure: ${COOKIE_SECURE:true}
+  rate-limit-max: ${RATE_LIMIT_MAX:600}
+  login-rate-limit-max: ${LOGIN_RATE_LIMIT_MAX:10}
+  login-rate-limit-window-seconds: ${LOGIN_RATE_LIMIT_WINDOW_SECONDS:60}
+  revision-autosave-interval-seconds: ${REVISION_AUTOSAVE_INTERVAL_SECONDS:600}
+
+logging:
+  level:
+    root: INFO

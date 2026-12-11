@@ -1,0 +1,6 @@
+# Test profile (layered over src/main/resources/application.yml). Datasource and Redis come from Containers.
+csa:
+  jwt-secret: test-only-secret-that-is-long-enough-0123456789
+  cookie-secure: false
+  rate-limit-max: 100000
+  login-rate-limit-max: 5
