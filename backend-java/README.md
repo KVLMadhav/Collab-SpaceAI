@@ -1,22 +1,23 @@
-# Collab Space AI: Java backend (Day 1 + Day 2 port)
+# Collab Space AI: Java backend (Day 1 to Day 4 port)
 
-A Java 21 / Spring Boot 3.5 port of the **Day 1 and Day 2** parts of the TypeScript API in
-`apps/api`. It serves the same REST paths, JSON shapes, cookies and error codes for those days,
-on the same database schema (Flyway runs the existing SQL migrations unchanged).
+A Java 21 / Spring Boot 3.5 port of the **Day 1 to Day 4** parts of the TypeScript API in
+`apps/api`. It serves the same REST paths, JSON shapes, cookies, error codes and WebSocket protocol
+for those days, on the same database schema (Flyway runs the existing SQL migrations unchanged).
 
-It is a partial port. Everything from Day 3 onward, including the real-time WebSocket relay, is
-**not built** here. See "What is not built" before you point the React app at it.
+It is a partial port. Day 5 onward (search and AI, metrics, deployment) is **not built** here. See
+"Honest limitations" before you point the React app at it.
 
 ## Scope
 
-"Day 1 and Day 2" follows the project's day-by-day plan (the build workbook):
+"Day 1 to Day 4" follows the project's day-by-day plan (the build workbook):
 
 | Day | In the plan                                                                               | In this port  |
 | --- | ----------------------------------------------------------------------------------------- | ------------- |
 | 1   | Identity, sessions, workspaces, membership, roles, authorization, sheet catalog, audit    | Built         |
 | 2   | Sheet content schemas, optimistic concurrency, revisions and restore, links and backlinks | Built         |
-| 3   | Real-time editing (WebSocket, Yjs), presence                                              | **Not built** |
-| 4-7 | Comments, notifications, invitations, AI, metrics, deployment                             | **Not built** |
+| 3   | Real-time editing (WebSocket, Yjs), presence                                              | Built         |
+| 4   | Comments and mentions, notifications and their live stream, invitations, ownership        | Built         |
+| 5-7 | AI search and assistant, metrics, deployment                                              | **Not built** |
 
 ## Architecture
 
@@ -66,6 +67,24 @@ validates path, query and body (400 `VALIDATION_ERROR`) -> `Auth.actor()` verifi
 - **Redis rate limiting.** General per-IP limit (default 600/min, health checks exempt) plus login and
   signup limits per IP and per email, with `retry-after`. Fails closed if Redis is down.
 - **Health.** `/health/live` and `/health/ready` (database and Redis checks, 503 when degraded).
+- **Day 3: real-time editing.** WebSocket at `/api/v1/collab/workspaces/{ws}/sheets/{sheet}` with the
+  TypeScript server's protocol (hello, Yjs sync steps 1 and 2, updates, awareness, control messages and
+  close codes). The server keeps a live Yjs document per sheet using a Java port of the Yjs update
+  format (`collab/yjs`), checked against the real `yjs` library on 40 recorded documents and on 60
+  edit scenarios of the sheet mapping (`CollabDocTest`). Updates are appended to `sheet_crdt_updates`,
+  compacted, and materialized into `sheet_contents` after a short debounce, so REST reads, history and
+  links stay current. Rooms on several instances are joined through Redis pub/sub. Presence with expiry,
+  checkpoints from the live document, read-only enforcement for viewers, permission rechecks that close
+  a socket when access is removed, and restore resetting the collaboration epoch.
+- **Day 4: discussion and notifications.** Comment threads anchored to a sheet, block, cell, task, node
+  or edge; plain-text bodies with `<@userId>` mentions; `clientRequestId` idempotency; edit, soft delete
+  with a moderation audit entry, resolve and reopen; task-assignment history. Business changes write
+  outbox events in the same transaction; a leased worker turns them into notifications idempotently,
+  with exponential backoff and a permanent failure after 8 attempts. Notification list, unread count,
+  read and read-all, per-type preferences (permission changes cannot be muted), and a Server-Sent
+  Events stream with `Last-Event-ID` replay, heartbeat and a per-user stream limit. Invitations by
+  email (only a SHA-256 of the token is stored, 7-day expiry, single use, bound to the invited email)
+  and ownership transfer (the previous owner becomes ADMIN).
 
 ## Run it
 
@@ -99,7 +118,9 @@ Configuration uses the TypeScript API's variable names where they exist: `PORT`,
 `REDIS_URL`, `JWT_SECRET` (required, 32+ characters, startup fails otherwise),
 `ACCESS_TOKEN_TTL_SECONDS`, `REFRESH_TOKEN_TTL_DAYS`, `WEB_ORIGIN`, `COOKIE_SECURE`,
 `RATE_LIMIT_MAX`, `LOGIN_RATE_LIMIT_MAX`, `LOGIN_RATE_LIMIT_WINDOW_SECONDS`,
-`REVISION_AUTOSAVE_INTERVAL_SECONDS`. The database is configured with `JDBC_DATABASE_URL`,
+`REVISION_AUTOSAVE_INTERVAL_SECONDS`, the `COLLAB_*` settings (connection limits, snapshot debounce,
+heartbeat, auth recheck), `OUTBOX_WORKER_ENABLED`, `OUTBOX_POLL_MS`, `OUTBOX_LEASE_MS`,
+`OUTBOX_BACKOFF_BASE_MS`, `OUTBOX_BACKOFF_MAX_MS` and the `NOTIFY_STREAM_*` settings. The database is configured with `JDBC_DATABASE_URL`,
 `DATABASE_USER` and `DATABASE_PASSWORD` (JDBC does not take the `postgres://` URL).
 
 ## Tests
@@ -110,42 +131,49 @@ port and the tests call it over HTTP with cookies, like the browser does. Withou
 suite at running servers with `CSA_TEST_JDBC_URL`, `CSA_TEST_DB_USER`, `CSA_TEST_DB_PASSWORD` and
 `CSA_TEST_REDIS_URL`.
 
-| Suite                    | Covers                                                                                                                                                                                                                                   |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AuthTest`               | cookies and hashing, duplicate email, same 401 for wrong password and unknown email, tampered tokens, refresh rotation and reuse detection, logout, login rate limit, origin check, malformed JSON                                       |
-| `PasswordHasherTest`     | verifies a hash produced by the TypeScript API's `@node-rs/argon2`                                                                                                                                                                       |
-| `AuthorizationTest`      | identical 404 for real and guessed IDs on 7 routes, cross-workspace sheet IDs, full role matrix, admin escalation limits, last owner, revocation on the next request, body cannot choose the user                                        |
-| `WorkspaceTest`          | create/rename/audit, cursor pagination, members by email                                                                                                                                                                                 |
-| `SheetCatalogTest`       | all five types, move/archive/restore positions, rename validation, duplicate, delete rules, pagination                                                                                                                                   |
-| `SheetContentTest`       | save + ETag, stale conflict, invalid content per type, 413 size limit, checkpoints, compare, pagination, restore with sealing, autosave rule, DB-level immutability, links/backlinks scope, assignees, Day 1 upgrade, archived read-only |
-| `ContentSchemasTest`     | schema port unit tests (no database)                                                                                                                                                                                                     |
-| `GlobalRateLimitTest`    | per-IP limit trips at the configured max, health exempt                                                                                                                                                                                  |
-| `MigrationAndHealthTest` | the five existing migrations apply unchanged, health, 404 shape, request IDs, 413/415                                                                                                                                                    |
+| Suite                    | Covers                                                                                                                                                                                                                                                                 |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AuthTest`               | cookies and hashing, same 401 for wrong password and unknown email, tampered tokens, refresh rotation and reuse detection, logout, login rate limit, origin check                                                                                                      |
+| `PasswordHasherTest`     | verifies a hash produced by the TypeScript API's `@node-rs/argon2`                                                                                                                                                                                                     |
+| `AuthorizationTest`      | identical 404 for real and guessed IDs, cross-workspace sheet IDs, full role matrix, admin escalation limits, last owner, revocation on the next request                                                                                                               |
+| `WorkspaceTest`          | create/rename/audit, cursor pagination, members by email                                                                                                                                                                                                               |
+| `SheetCatalogTest`       | all five types, move/archive/restore positions, rename validation, duplicate, delete rules, pagination                                                                                                                                                                 |
+| `SheetContentTest`       | save + ETag, stale conflict, invalid content per type, 413, checkpoints, compare, restore with sealing, immutability, links/backlinks, assignees, Day 1 upgrade                                                                                                        |
+| `ContentSchemasTest`     | schema port unit tests (no database)                                                                                                                                                                                                                                   |
+| `GlobalRateLimitTest`    | per-IP limit trips at the configured max, health exempt                                                                                                                                                                                                                |
+| `MigrationAndHealthTest` | the existing migrations apply unchanged, health, 404 shape, request IDs, 413/415, JSON errors for event-stream clients                                                                                                                                                 |
+| `YDocDifferentialTest`   | the Java Yjs engine decodes, re-encodes and diffs 40 documents recorded from the real `yjs` library to the same bytes and content                                                                                                                                      |
+| `YDocLocalEditsTest`     | local edits in Java produce updates that `yjs` accepts (recorded)                                                                                                                                                                                                      |
+| `CollabDocTest`          | sheet content to Yjs mapping and back, 60 recorded edit scenarios across the five sheet types, concurrent replicas converge                                                                                                                                            |
+| `Day3Test`               | two WebSocket clients sync live, concurrent edits converge, presence, checkpoint of the live doc, access removal closes the socket, restore resets the epoch, viewers are read-only, no session = no socket                                                            |
+| `Day4Test`               | invitations (single use, email bound, expiry, revoke), ownership transfer, threads, mentions, replies, edits, delete, resolve, outbox delivery and idempotency, backoff and permanent failure, preferences, read state, SSE replay, live push, stream limit and logout |
 
-Last local run: `mvn clean verify`, **56 tests, 0 failures, 0 errors, 0 skipped** (Docker 29,
-Testcontainers 1.21.4). There is no CI job for this module yet: the repository's workflow
-(`.github/workflows/ci.yml`) only runs the TypeScript checks.
+The Yjs fixtures in `src/test/resources/yjs` were recorded with the scripts in `src/test/node`
+(using the repository's `yjs` package); the Java tests only read them, so CI needs no Node for this module.
+
+Last local run: `mvn verify`, **165 tests, 0 failures, 0 errors, 0 skipped** (Docker 29,
+Testcontainers 1.21.4). CI runs the same command in the `Java backend` job of `.github/workflows/ci.yml`.
 
 ## Honest limitations
 
-- **No WebSocket, so the unchanged React app cannot edit sheet content against this backend.** The web
-  app loads and edits sheet content through the Day 3 real-time connection. Checked with a Playwright
-  run against this backend: signup, workspace creation, adding sheets, moving, archiving and restoring
-  in the sidebar, and the version-history panel work; the sheet editor stays on "Reconnecting… /
-  Loading content…". The REST content endpoints themselves work (covered by `SheetContentTest`).
-- **The opaque relay was not built.** The requested design (store each binary Yjs update in Postgres,
-  acknowledge after commit, fan out through Redis pub/sub, no server-side CRDT merge) belongs to Day 3
-  and is out of this port's scope. Note for whoever builds it: an opaque relay cannot validate content or
-  materialize `sheet_contents` from Yjs updates the way the TypeScript server does, so REST reads, history
-  and link extraction would go stale unless the client also saves snapshots.
-- **Not ported (Day 3+):** comments, notifications and their stream, invitations, ownership transfer,
-  presence, search and AI, `/metrics`, OpenAPI docs at `/docs`, task-assignment history and outbox
-  events. The web app calls some of these on every page and gets 404s.
-- **Restore does not reset the collaboration epoch** (`sheet_crdt_documents`), because nothing here
-  writes those tables. Do not run this backend and the TypeScript real-time server on one database.
+- **Not checked with the React app in a browser since Day 3 was added.** The REST and WebSocket
+  protocol are covered by the tests above, but no end-to-end browser run against this backend has been
+  done for live editing, comments or notifications.
+- **Yjs coverage.** The Java engine handles the content kinds this app's editors produce (maps, arrays,
+  text, JSON values, deletions). Updates that carry Yjs `Embed`, `Format` or sub-document content are
+  refused with a bad-message close instead of being stored. Compaction merges updates by union rather
+  than with yjs's own `mergeUpdates`, so the stored bytes can differ from what the TypeScript server
+  would write (they decode to the same document).
+- **Cross-instance fan-out** subscribes to a Redis channel pattern per database; it is exercised in tests
+  on one instance only. Flushing a room before a checkpoint or restore waits for a running snapshot.
+- **The notification stream notices a logout at its next recheck** (15 s by default), not immediately.
+- **Not ported (Day 5+):** search and AI, `/metrics`, OpenAPI docs at `/docs`. The web app's AI panel
+  gets 404s from this backend.
 - **Contract differences.** Zod validation messages are reproduced in shape (`path`, `message`) but not
-  word for word. Framework-level errors use the standard error shape with codes `INVALID_JSON`,
+  always word for word. Framework-level errors use the standard error shape with codes `INVALID_JSON`,
   `BODY_TOO_LARGE` and `UNSUPPORTED_MEDIA_TYPE`, which may differ from Fastify's codes. `TRUST_PROXY` is
   not ported: the client address is always the socket address, so behind a proxy every user shares one
-  rate limit. URL safety checking approximates the WHATWG URL parser rather than reusing it.
+  rate limit.
+- **Do not run this backend and the TypeScript API on one database** (different migration tables, and
+  both would run real-time rooms and outbox workers for the same sheets).
 - **Not load tested, not security audited, never deployed.**

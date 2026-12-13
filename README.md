@@ -271,13 +271,18 @@ against PostgreSQL and Redis service containers plus build and the AI eval; the 
 workflows; and the container stack (`docker compose --profile app up --wait`). Failure evidence (Playwright
 traces, screenshots, console and failed-request logs) is uploaded only when a browser job fails.
 
-## Java backend (partial port, Day 1 + Day 2)
+## Java backend (partial port, Day 1 to Day 4)
 
-`backend-java/` is a Java 21 / Spring Boot 3.5 port of the Day 1 and Day 2 API: Argon2id auth with
+`backend-java/` is a Java 21 / Spring Boot 3.5 port of the Day 1 to Day 4 API: Argon2id auth with
 refresh-token rotation and reuse detection, workspaces and membership behind one authorization layer
 (the same 404 for real and guessed IDs), sheets with validated content, version history and restore,
-and Redis rate limiting. It reuses `apps/api/src/db/migrations` through Flyway and keeps the same REST
-paths and JSON shapes, and its tests run against real PostgreSQL and Redis via Testcontainers.
+Redis rate limiting, the Day 3 real-time WebSocket (a Java port of the Yjs update format, checked
+against recorded `yjs` output) with presence, and the Day 4 comments, mentions, outbox-driven
+notifications with a live stream, invitations and ownership transfer. It reuses
+`apps/api/src/db/migrations` through Flyway, keeps the same REST paths, JSON shapes and WebSocket
+protocol, and its tests run against real PostgreSQL and Redis via Testcontainers (the `Java backend`
+CI job).
 
-It does **not** include the Day 3 WebSocket or anything later, so the React app's sheet editor does
-not work against it. Details, run steps and limitations: [backend-java/README.md](backend-java/README.md).
+It does **not** include Day 5 onward (AI search and assistant, metrics), and it has not been checked
+end to end with the React app in a browser since Day 3 was added. Details, run steps and limitations:
+[backend-java/README.md](backend-java/README.md).
