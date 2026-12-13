@@ -493,7 +493,7 @@ public final class ContentSchemas {
   }
 
   /** Does the value fit a cell of this column? null (empty) always fits. */
-  static boolean cellFits(JsonNode column, JsonNode value) {
+  public static boolean cellFits(JsonNode column, JsonNode value) {
     if (value.isNull()) return true;
     return switch (column.get("type").asText()) {
       case "text" -> value.isTextual();

@@ -26,11 +26,11 @@ public class SheetRows {
   }
 
   public record SheetRow(Dtos.SheetDto dto) {
-    UUID id() { return dto.id(); }
-    SheetType type() { return SheetType.valueOf(dto.type()); }
-    String title() { return dto.title(); }
-    int position() { return dto.position(); }
-    boolean archived() { return "ARCHIVED".equals(dto.status()); }
+    public UUID id() { return dto.id(); }
+    public SheetType type() { return SheetType.valueOf(dto.type()); }
+    public String title() { return dto.title(); }
+    public int position() { return dto.position(); }
+    public boolean archived() { return "ARCHIVED".equals(dto.status()); }
   }
 
   static Dtos.SheetDto map(ResultSet rs, int i) throws SQLException {

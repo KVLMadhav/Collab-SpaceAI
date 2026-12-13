@@ -2,6 +2,7 @@ package com.collabspace.workspace;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.http.ResponseEntity;
@@ -122,6 +123,67 @@ public class WorkspaceController {
     Actor actor = auth.actor();
     workspaces.removeMember(actor, ws, target);
     return ResponseEntity.noContent().build();
+  }
+
+  // ---------------------------------------------------------------- Day 4: ownership and invitations
+  private static final Set<String> INVITE_ROLES = Set.of("ADMIN", "EDITOR", "COMMENTER", "VIEWER");
+
+  @PostMapping("/workspaces/{workspaceId}/transfer-ownership")
+  public WorkspaceService.TransferResult transferOwnership(Auth auth, @PathVariable String workspaceId,
+                                                           @RequestBody(required = false) JsonNode raw) {
+    Check c = new Check();
+    UUID ws = c.uuidParam("workspaceId", workspaceId);
+    JsonNode body = c.object(raw);
+    String target = c.uuidBody(body, "userId");
+    c.strict(body, "userId");
+    c.done();
+    Actor actor = auth.actor();
+    return workspaces.transferOwnership(actor, ws, UUID.fromString(target));
+  }
+
+  @PostMapping("/workspaces/{workspaceId}/invitations")
+  public ResponseEntity<WorkspaceService.CreatedInvitationDto> createInvitation(Auth auth, @PathVariable String workspaceId,
+                                                                                @RequestBody(required = false) JsonNode raw) {
+    Check c = new Check();
+    UUID ws = c.uuidParam("workspaceId", workspaceId);
+    JsonNode body = c.object(raw);
+    String email = c.email(body, "email");
+    String role = c.enumValue(body, "role", INVITE_ROLES);
+    c.strict(body, "email", "role");
+    c.done();
+    Actor actor = auth.actor();
+    return ResponseEntity.status(201).body(workspaces.createInvitation(actor, ws, email, Role.valueOf(role)));
+  }
+
+  @GetMapping("/workspaces/{workspaceId}/invitations")
+  public Map<String, List<WorkspaceService.InvitationDto>> invitations(Auth auth, @PathVariable String workspaceId) {
+    Check c = new Check();
+    UUID ws = c.uuidParam("workspaceId", workspaceId);
+    c.done();
+    Actor actor = auth.actor();
+    return Map.of("items", workspaces.listInvitations(actor, ws));
+  }
+
+  @DeleteMapping("/workspaces/{workspaceId}/invitations/{invitationId}")
+  public ResponseEntity<Void> revokeInvitation(Auth auth, @PathVariable String workspaceId, @PathVariable String invitationId) {
+    Check c = new Check();
+    UUID ws = c.uuidParam("workspaceId", workspaceId);
+    UUID inv = c.uuidParam("invitationId", invitationId);
+    c.done();
+    Actor actor = auth.actor();
+    workspaces.revokeInvitation(actor, ws, inv);
+    return ResponseEntity.noContent().build();
+  }
+
+  @PostMapping("/invitations/accept")
+  public WorkspaceService.AcceptResult acceptInvitation(Auth auth, @RequestBody(required = false) JsonNode raw) {
+    Check c = new Check();
+    JsonNode body = c.object(raw);
+    String token = c.string(body, "token", 20, 200, false, true);
+    c.strict(body, "token");
+    c.done();
+    Actor actor = auth.actor();
+    return workspaces.acceptInvitation(actor, token);
   }
 
   @GetMapping("/workspaces/{workspaceId}/audit-events")

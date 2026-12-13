@@ -4,3 +4,9 @@ csa:
   cookie-secure: false
   rate-limit-max: 100000
   login-rate-limit-max: 5
+  # Tests drive the outbox worker by hand (worker.drain()) so delivery is deterministic.
+  notify:
+    outbox-worker-enabled: false
+    stream-heartbeat-ms: 500
+    stream-recheck-ms: 500
+    stream-max-per-user: 2

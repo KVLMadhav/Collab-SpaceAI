@@ -14,6 +14,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.collabspace.audit.AuditService;
 import com.collabspace.common.ApiException;
+import com.collabspace.common.AuthChanges;
+import com.collabspace.notification.Outbox;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.util.Base64;
 import com.collabspace.common.Cursors;
 import com.collabspace.common.Page;
 import com.collabspace.common.Times;
@@ -22,22 +29,31 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
- * Port of the Day 1 parts of workspace/service.ts: create, list, read, rename, members (list, add,
- * change role, remove, leave) and the audit log. Day 4 invitations, ownership transfer and
- * notification outbox events are NOT ported.
+ * Port of workspace/service.ts: create, list, read, rename, members (list, add, change role,
+ * remove, leave), the audit log, and the Day 4 parts: ownership transfer, invitations, and
+ * permission-change notifications through the outbox. Membership changes also tell live
+ * collaboration connections to re-check access after commit.
  */
 @Service
 public class WorkspaceService {
+  public static final int INVITATION_TTL_DAYS = 7;
+
   private final JdbcTemplate db;
   private final Policy policy;
   private final AuditService audit;
   private final ObjectMapper mapper;
+  private final Outbox outbox;
+  private final AuthChanges authChanges;
+  private final SecureRandom random = new SecureRandom();
 
-  public WorkspaceService(JdbcTemplate db, Policy policy, AuditService audit, ObjectMapper mapper) {
+  public WorkspaceService(JdbcTemplate db, Policy policy, AuditService audit, ObjectMapper mapper, Outbox outbox,
+                          AuthChanges authChanges) {
     this.db = db;
     this.policy = policy;
     this.audit = audit;
     this.mapper = mapper;
+    this.outbox = outbox;
+    this.authChanges = authChanges;
   }
 
   public record WorkspaceDto(UUID id, String name, Role role, int memberCount, String createdAt, String updatedAt) {}
@@ -177,6 +193,7 @@ public class WorkspaceService {
         workspaceId, userId, role.name());
     if (inserted == 0) throw ApiException.conflict("ALREADY_MEMBER", "This user is already a member");
     event(actor, "member.added", workspaceId, "user", userId.toString(), Map.of("role", role.name()));
+    permissionEvent(workspaceId, userId, actor.userId(), "added", null, role.name());
     return new MemberResult(userId, role);
   }
 
@@ -193,6 +210,9 @@ public class WorkspaceService {
     db.update("UPDATE workspace_members SET role = ?::workspace_role, updated_at = now() WHERE workspace_id = ? AND user_id = ?",
         role.name(), workspaceId, targetUserId);
     event(actor, "member.role_changed", workspaceId, "user", targetUserId.toString(), Map.of("from", current.name(), "to", role.name()));
+    if (current != role) permissionEvent(workspaceId, targetUserId, actor.userId(), "role_changed", current.name(), role.name());
+    // Live collaboration connections of this member pick up the new role after commit.
+    authChanges.notify(AuthChanges.Event.member(workspaceId, targetUserId));
     return new MemberResult(targetUserId, role);
   }
 
@@ -210,6 +230,160 @@ public class WorkspaceService {
     db.update("DELETE FROM workspace_members WHERE workspace_id = ? AND user_id = ?", workspaceId, targetUserId);
     event(actor, leavingSelf ? "member.left" : "member.removed", workspaceId, "user", targetUserId.toString(),
         Map.of("role", current.name()));
+    if (!leavingSelf) permissionEvent(workspaceId, targetUserId, actor.userId(), "removed", current.name(), null);
+    authChanges.notify(AuthChanges.Event.member(workspaceId, targetUserId));
+  }
+
+  // ------------------------------------------------------------------ Day 4: ownership
+
+  public record TransferResult(UUID ownerId, String previousOwnerRole) {}
+
+  /**
+   * Give OWNER to another member. Only an owner may do it; the previous owner becomes ADMIN, so the
+   * workspace always has an owner. Both people are notified and audited.
+   */
+  @Transactional
+  public TransferResult transferOwnership(Actor actor, UUID workspaceId, UUID targetUserId) {
+    Role actorRole = policy.authorize(actor.userId(), workspaceId, Role.Action.MEMBERS_MANAGE);
+    if (actorRole != Role.OWNER) throw ApiException.forbidden("Only an owner can transfer ownership");
+    if (targetUserId.equals(actor.userId())) throw ApiException.conflict("ALREADY_OWNER", "You already own this workspace");
+    lockMembers(workspaceId);
+    Role targetRole = memberRole(workspaceId, targetUserId);
+    if (targetRole == null) throw ApiException.notFound("Member");
+    db.update("UPDATE workspace_members SET role = 'OWNER', updated_at = now() WHERE workspace_id = ? AND user_id = ?", workspaceId,
+        targetUserId);
+    db.update("UPDATE workspace_members SET role = 'ADMIN', updated_at = now() WHERE workspace_id = ? AND user_id = ?", workspaceId,
+        actor.userId());
+    Map<String, Object> meta = new LinkedHashMap<>();
+    meta.put("from", actor.userId().toString());
+    meta.put("to", targetUserId.toString());
+    meta.put("previousRoleOfNewOwner", targetRole.name());
+    meta.put("newRoleOfPreviousOwner", "ADMIN");
+    event(actor, "workspace.ownership_transferred", workspaceId, "user", targetUserId.toString(), meta);
+    permissionEvent(workspaceId, targetUserId, actor.userId(), "ownership_received", targetRole.name(), "OWNER");
+    permissionEvent(workspaceId, actor.userId(), actor.userId(), "ownership_given", "OWNER", "ADMIN");
+    authChanges.notify(AuthChanges.Event.member(workspaceId, targetUserId));
+    authChanges.notify(AuthChanges.Event.member(workspaceId, actor.userId()));
+    return new TransferResult(targetUserId, "ADMIN");
+  }
+
+  // ------------------------------------------------------------------ Day 4: invitations
+
+  public record InvitationDto(UUID id, String email, Role role, UUID invitedBy, String createdAt, String expiresAt, String status) {}
+
+  /** Returned once, on create. Only the token's SHA-256 hash is stored. */
+  public record CreatedInvitationDto(UUID id, String email, Role role, UUID invitedBy, String createdAt, String expiresAt,
+                                     String status, String token) {}
+
+  public record AcceptResult(UUID workspaceId, Role role) {}
+
+  private static final String INVITATION_COLUMNS =
+      "id, email::text AS email, role::text AS role, invited_by, created_at, expires_at, accepted_at, revoked_at, "
+          + "(expires_at <= now()) AS expired";
+
+  private static InvitationDto invitation(ResultSet rs, int n) throws SQLException {
+    String status = rs.getTimestamp("accepted_at") != null ? "accepted"
+        : rs.getTimestamp("revoked_at") != null ? "revoked"
+        : rs.getBoolean("expired") ? "expired" : "pending";
+    return new InvitationDto(rs.getObject("id", UUID.class), rs.getString("email"), Role.valueOf(rs.getString("role")),
+        rs.getObject("invited_by", UUID.class), Times.iso(rs, "created_at"), Times.iso(rs, "expires_at"), status);
+  }
+
+  static byte[] hashToken(String token) {
+    try {
+      return MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8));
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  /**
+   * Invite by email. Returns a one-time token (only its hash is stored); the inviter shares the
+   * link. Nothing is emailed. Accepting needs the token AND a signed-in account with that email.
+   */
+  @Transactional
+  public CreatedInvitationDto createInvitation(Actor actor, UUID workspaceId, String email, Role role) {
+    Role actorRole = policy.authorize(actor.userId(), workspaceId, Role.Action.MEMBERS_MANAGE);
+    assertCanManage(actorRole, null, role);
+    Integer members = db.queryForObject(
+        "SELECT count(*)::int FROM workspace_members m JOIN users u ON u.id = m.user_id WHERE m.workspace_id = ? AND u.email = ?::citext",
+        Integer.class, workspaceId, email);
+    if (members != null && members > 0) throw ApiException.conflict("ALREADY_MEMBER", "This person is already a member");
+    // Replace an older open invitation for the same email (its link stops working).
+    db.update("UPDATE workspace_invitations SET revoked_at = now() WHERE workspace_id = ? AND email = ?::citext "
+        + "AND accepted_at IS NULL AND revoked_at IS NULL", workspaceId, email);
+    byte[] raw = new byte[32];
+    random.nextBytes(raw);
+    String token = Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
+    InvitationDto inv = db.query(
+        "INSERT INTO workspace_invitations (workspace_id, email, role, token_hash, invited_by, expires_at) "
+            + "VALUES (?, ?::citext, ?::workspace_role, ?, ?, now() + (?::int * interval '1 day')) RETURNING " + INVITATION_COLUMNS,
+        WorkspaceService::invitation, workspaceId, email, role.name(), hashToken(token), actor.userId(), INVITATION_TTL_DAYS).get(0);
+    event(actor, "invitation.created", workspaceId, "invitation", inv.id().toString(), Map.of("email", email, "role", role.name()));
+    return new CreatedInvitationDto(inv.id(), inv.email(), inv.role(), inv.invitedBy(), inv.createdAt(), inv.expiresAt(), inv.status(),
+        token);
+  }
+
+  public List<InvitationDto> listInvitations(Actor actor, UUID workspaceId) {
+    policy.authorize(actor.userId(), workspaceId, Role.Action.MEMBERS_MANAGE);
+    return db.query("SELECT " + INVITATION_COLUMNS + " FROM workspace_invitations WHERE workspace_id = ? ORDER BY created_at DESC LIMIT 200",
+        WorkspaceService::invitation, workspaceId);
+  }
+
+  @Transactional
+  public void revokeInvitation(Actor actor, UUID workspaceId, UUID invitationId) {
+    policy.authorize(actor.userId(), workspaceId, Role.Action.MEMBERS_MANAGE);
+    int n = db.update("UPDATE workspace_invitations SET revoked_at = now() WHERE workspace_id = ? AND id = ? "
+        + "AND accepted_at IS NULL AND revoked_at IS NULL", workspaceId, invitationId);
+    if (n != 1) throw ApiException.notFound("Invitation");
+    event(actor, "invitation.revoked", workspaceId, "invitation", invitationId.toString(), null);
+  }
+
+  private record PendingInvitation(UUID id, UUID workspaceId, Role role, UUID invitedBy, boolean accepted, boolean revoked,
+                                   boolean expired) {}
+
+  /** Accept with the token, signed in as the invited email. Wrong token or wrong account: same 404. */
+  @Transactional
+  public AcceptResult acceptInvitation(Actor actor, String token) {
+    List<PendingInvitation> rows = db.query(
+        "SELECT i.id, i.workspace_id, i.role::text AS role, i.invited_by, i.accepted_at IS NOT NULL AS accepted, "
+            + "i.revoked_at IS NOT NULL AS revoked, i.expires_at <= now() AS expired "
+            + "FROM workspace_invitations i JOIN users u ON u.email = i.email AND u.id = ? WHERE i.token_hash = ? FOR UPDATE OF i",
+        (rs, n) -> new PendingInvitation(rs.getObject("id", UUID.class), rs.getObject("workspace_id", UUID.class),
+            Role.valueOf(rs.getString("role")), rs.getObject("invited_by", UUID.class), rs.getBoolean("accepted"),
+            rs.getBoolean("revoked"), rs.getBoolean("expired")),
+        actor.userId(), hashToken(token));
+    if (rows.isEmpty() || rows.get(0).revoked()) throw ApiException.notFound("Invitation");
+    PendingInvitation inv = rows.get(0);
+    if (inv.accepted()) throw ApiException.conflict("INVITATION_USED", "This invitation was already used");
+    if (inv.expired()) throw new ApiException(410, "INVITATION_EXPIRED", "This invitation has expired. Ask for a new one.");
+    lockMembers(inv.workspaceId());
+    int inserted = db.update(
+        "INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (?, ?, ?::workspace_role) ON CONFLICT DO NOTHING",
+        inv.workspaceId(), actor.userId(), inv.role().name());
+    if (inserted == 0) throw ApiException.conflict("ALREADY_MEMBER", "You are already a member of this workspace");
+    db.update("UPDATE workspace_invitations SET accepted_at = now(), accepted_by = ? WHERE id = ?", actor.userId(), inv.id());
+    Map<String, Object> meta = new LinkedHashMap<>();
+    meta.put("role", inv.role().name());
+    meta.put("invitedBy", inv.invitedBy() == null ? null : inv.invitedBy().toString());
+    event(actor, "invitation.accepted", inv.workspaceId(), "invitation", inv.id().toString(), meta);
+    if (inv.invitedBy() != null) {
+      permissionEvent(inv.workspaceId(), inv.invitedBy(), actor.userId(), "invitation_accepted", null, inv.role().name());
+    }
+    authChanges.notify(AuthChanges.Event.member(inv.workspaceId(), actor.userId()));
+    return new AcceptResult(inv.workspaceId(), inv.role());
+  }
+
+  /** Outbox event for a membership change, in the caller's transaction (delivered after commit). */
+  private void permissionEvent(UUID workspaceId, UUID userId, UUID actorId, String change, String from, String to) {
+    Map<String, Object> payload = new LinkedHashMap<>();
+    payload.put("userId", userId.toString());
+    payload.put("actorId", actorId.toString());
+    payload.put("change", change);
+    payload.put("from", from);
+    payload.put("to", to);
+    outbox.enqueue("member." + change + ":" + workspaceId + ":" + userId + ":" + UUID.randomUUID(), "member.permission_changed",
+        workspaceId, payload);
   }
 
   public Page<AuditEventDto> listAudit(Actor actor, UUID workspaceId, int limit, String cursor) {

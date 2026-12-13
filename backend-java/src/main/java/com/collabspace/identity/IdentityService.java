@@ -21,9 +21,11 @@ public class IdentityService {
   private final PasswordHasher hasher;
   private final AuditService audit;
   private final int refreshTtlDays;
+  private final com.collabspace.common.AuthChanges authChanges;
 
   public IdentityService(JdbcTemplate db, TransactionTemplate tx, TokenService tokens, PasswordHasher hasher, AuditService audit,
-                         AppProperties props) {
+                         AppProperties props, com.collabspace.common.AuthChanges authChanges) {
+    this.authChanges = authChanges;
     this.db = db;
     this.tx = tx;
     this.tokens = tokens;
@@ -127,6 +129,8 @@ public class IdentityService {
       audit.record(new AuditService.Event("auth.logout", null, actor.userId(), "session", actor.sessionId().toString(), null,
           actor.requestId(), actor.ip()));
     });
+    // Open live-editing sockets of this session are closed by the recheck.
+    authChanges.notify(com.collabspace.common.AuthChanges.Event.session(actor.sessionId()));
   }
 
   /** Checked on every authenticated request so that logout and revocation take effect immediately. */

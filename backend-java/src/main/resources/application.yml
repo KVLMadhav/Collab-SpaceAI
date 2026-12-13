@@ -47,6 +47,28 @@ csa:
   login-rate-limit-max: ${LOGIN_RATE_LIMIT_MAX:10}
   login-rate-limit-window-seconds: ${LOGIN_RATE_LIMIT_WINDOW_SECONDS:60}
   revision-autosave-interval-seconds: ${REVISION_AUTOSAVE_INTERVAL_SECONDS:600}
+  # Day 3: real-time collaboration (same names and defaults as the TypeScript API)
+  collab:
+    max-connections: ${COLLAB_MAX_CONNECTIONS:2000}
+    max-connections-per-user: ${COLLAB_MAX_CONNECTIONS_PER_USER:20}
+    max-connections-per-room: ${COLLAB_MAX_CONNECTIONS_PER_ROOM:100}
+    snapshot-debounce-ms: ${COLLAB_SNAPSHOT_DEBOUNCE_MS:1000}
+    snapshot-max-wait-ms: ${COLLAB_SNAPSHOT_MAX_WAIT_MS:5000}
+    persist-delay-ms: ${COLLAB_PERSIST_DELAY_MS:100}
+    room-idle-ms: ${COLLAB_ROOM_IDLE_MS:30000}
+    compact-after-updates: ${COLLAB_COMPACT_AFTER_UPDATES:200}
+    heartbeat-ms: ${COLLAB_HEARTBEAT_MS:15000}
+    auth-recheck-ms: ${COLLAB_AUTH_RECHECK_MS:30000}
+  # Day 4: notifications
+  notify:
+    outbox-worker-enabled: ${OUTBOX_WORKER_ENABLED:true}
+    outbox-poll-ms: ${OUTBOX_POLL_MS:1000}
+    outbox-lease-ms: ${OUTBOX_LEASE_MS:30000}
+    outbox-backoff-base-ms: ${OUTBOX_BACKOFF_BASE_MS:1000}
+    outbox-backoff-max-ms: ${OUTBOX_BACKOFF_MAX_MS:300000}
+    stream-heartbeat-ms: ${NOTIFY_STREAM_HEARTBEAT_MS:25000}
+    stream-recheck-ms: ${NOTIFY_STREAM_RECHECK_MS:15000}
+    stream-max-per-user: ${NOTIFY_STREAM_MAX_PER_USER:10}
 
 logging:
   level:

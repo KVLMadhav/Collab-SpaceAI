@@ -14,8 +14,15 @@ import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import com.collabspace.audit.AuditService;
+import com.collabspace.collab.CollabStore;
+import com.collabspace.notification.Outbox;
 import com.collabspace.common.ApiException;
 import com.collabspace.common.AppProperties;
 import com.collabspace.common.Cursors;
@@ -24,20 +31,22 @@ import com.collabspace.common.Times;
 import com.collabspace.identity.Actor;
 import com.collabspace.sheets.content.ContentDiff;
 import com.collabspace.sheets.content.ContentSchemas;
+import com.collabspace.sheets.content.InlineMarkdown;
 import com.collabspace.sheets.content.SheetType;
 import com.collabspace.workspace.Policy;
 import com.collabspace.workspace.Role;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
 /**
- * Day 2 port of sheets/content-service.ts: validated head content with optimistic concurrency,
- * immutable revisions (created / autosave seal / checkpoint / restore / duplicate), comparison
- * metadata, restore-as-new-revision, and derived cross-sheet links with backlinks.
- *
- * Not ported (later days): live-collaboration hooks and CRDT epoch reset on restore (Day 3), task
- * assignment history and notification outbox events (Day 4).
+ * Port of sheets/content-service.ts: validated head content with optimistic concurrency, immutable
+ * revisions (created / autosave seal / checkpoint / restore / duplicate), comparison metadata,
+ * restore-as-new-revision, and derived cross-sheet links with backlinks (Day 2); the shared write
+ * path for live-editing snapshots, collaboration hooks and the CRDT epoch reset on restore (Day 3);
+ * task assignment history and notification outbox events (Day 4).
  */
 @Service
 public class ContentService {
@@ -47,14 +56,104 @@ public class ContentService {
   private final AuditService audit;
   private final ObjectMapper mapper;
   private final long autosaveIntervalMs;
+  private final TransactionTemplate tx;
+  private final Outbox outbox;
+  private final CollabStore crdt;
+  private volatile CollabHooks hooks;
+  private static final Logger log = LoggerFactory.getLogger(ContentService.class);
 
-  public ContentService(JdbcTemplate db, Policy policy, SheetRows sheets, AuditService audit, ObjectMapper mapper, AppProperties props) {
+  public ContentService(JdbcTemplate db, Policy policy, SheetRows sheets, AuditService audit, ObjectMapper mapper, AppProperties props,
+                        TransactionTemplate tx, Outbox outbox, CollabStore crdt) {
     this.db = db;
     this.policy = policy;
     this.sheets = sheets;
     this.audit = audit;
     this.mapper = mapper;
     this.autosaveIntervalMs = props.revisionAutosaveIntervalSeconds() * 1000L;
+    this.tx = tx;
+    this.outbox = outbox;
+    this.crdt = crdt;
+  }
+
+  /**
+   * Hooks into the real-time layer, set once the collaboration hub exists. They run AFTER the
+   * transaction committed, so live rooms never see a change that was rolled back.
+   */
+  public interface CollabHooks {
+    /** A REST save changed the head: merge it into the live document. */
+    void afterRestSave(UUID workspaceId, UUID sheetId, SheetType type, JsonNode content, Actor actor);
+
+    /** A restore started a new epoch: replace live documents and reset connected clients. */
+    void afterEpochReset(UUID workspaceId, UUID sheetId, int epoch);
+
+    /** Persist anything this instance still holds in memory for the sheet (before a restore seals the head). */
+    void flush(UUID workspaceId, UUID sheetId);
+  }
+
+  public void setCollabHooks(CollabHooks h) {
+    this.hooks = h;
+  }
+
+  private void safely(String what, Runnable r) {
+    try {
+      r.run();
+    } catch (RuntimeException e) {
+      log.warn("collaboration hook {} failed: {}", what, e.toString());
+    }
+  }
+
+  private static final String INSERT_ASSIGNMENT =
+      "INSERT INTO task_assignment_events (workspace_id, sheet_id, task_id, user_id, action, actor_id, source, content_version) "
+          + "SELECT ?, ?, ?::uuid, ?::uuid, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM users WHERE id = ?::uuid) RETURNING id::text";
+
+  /**
+   * Day 4: task assignment history, hooked into the ONE shared write path (REST saves, live-editing
+   * snapshots, restores). Diffs old and new assignees per task, appends history rows and, in the same
+   * transaction, outbox events for new assignments. A retried save with the same content adds nothing.
+   */
+  int recordAssignments(Actor actor, UUID workspaceId, UUID sheetId, SheetType type, JsonNode before, JsonNode after, int contentVersion,
+                        String source) {
+    if (type != SheetType.TASK_BOARD) return 0;
+    Map<String, Set<String>> prev = new LinkedHashMap<>();
+    for (JsonNode t : before.path("tasks")) {
+      Set<String> ids = new java.util.LinkedHashSet<>();
+      t.path("assigneeIds").forEach(a -> ids.add(a.asText()));
+      prev.put(t.path("id").asText(), ids);
+    }
+    Map<String, JsonNode> next = new LinkedHashMap<>();
+    for (JsonNode t : after.path("tasks")) next.put(t.path("id").asText(), t);
+    int[] events = {0};
+    java.util.function.BiConsumer<String[], String> add = (a, title) -> {
+      String taskId = a[0], userId = a[1], action = a[2];
+      List<String> ids = db.queryForList(INSERT_ASSIGNMENT, String.class, workspaceId, sheetId, taskId, userId, action, actor.userId(), source,
+          contentVersion, userId);
+      if (ids.isEmpty()) return;
+      events[0]++;
+      if (action.equals("assigned") && !source.equals("restore") && !userId.equals(actor.userId().toString())) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("sheetId", sheetId.toString());
+        payload.put("taskId", taskId);
+        payload.put("taskTitle", title);
+        payload.put("userId", userId);
+        payload.put("actorId", actor.userId().toString());
+        payload.put("assignmentEventId", ids.get(0));
+        outbox.enqueue("task.assigned:" + ids.get(0), "task.assigned", workspaceId, payload);
+      }
+    };
+    for (Map.Entry<String, JsonNode> e : next.entrySet()) {
+      Set<String> old = prev.getOrDefault(e.getKey(), Set.of());
+      List<String> now = new ArrayList<>();
+      e.getValue().path("assigneeIds").forEach(a -> now.add(a.asText()));
+      String title = e.getValue().path("title").asText("");
+      for (String u : now) if (!old.contains(u)) add.accept(new String[] {e.getKey(), u, "assigned"}, title);
+      for (String u : old) if (!now.contains(u)) add.accept(new String[] {e.getKey(), u, "unassigned"}, title);
+    }
+    // A deleted task unassigns everyone on it.
+    for (Map.Entry<String, Set<String>> e : prev.entrySet()) {
+      if (next.containsKey(e.getKey())) continue;
+      for (String u : e.getValue()) add.accept(new String[] {e.getKey(), u, "unassigned"}, "");
+    }
+    return events[0];
   }
 
   record Head(UUID sheetId, int version, int schemaVersion, JsonNode content, String checksum, int byteSize, UUID updatedBy,
@@ -257,17 +356,11 @@ public class ContentService {
     return toContent(sheet, head, latestRevision(sheetId));
   }
 
-  @Transactional
-  public Dtos.SaveSheetContentResponse save(Actor actor, UUID workspaceId, UUID sheetId, int baseVersion, JsonNode raw, boolean checkpoint,
-                                            String label) {
-    policy.authorize(actor.userId(), workspaceId, Role.Action.SHEET_UPDATE);
-    // The sheet row lock serialises saves, restores, archive and delete for this sheet.
-    SheetRows.SheetRow sheet = lockActiveSheet(workspaceId, sheetId, "editing");
-    Head head = loadHead(workspaceId, sheetId);
-    staleCheck(head, baseVersion);
-    JsonNode previous = ContentSchemas.upgrade(sheet.type(), head.content());
-    JsonNode content = validate(workspaceId, sheet, previous, raw);
-
+  /** Shared write path for REST saves and CRDT snapshots. Caller holds the sheet row lock. */
+  private Dtos.SaveSheetContentResponse writeContent(Actor actor, UUID workspaceId, SheetRows.SheetRow sheet, Head head, JsonNode content,
+                                                     boolean checkpoint, String label, String source) {
+    UUID sheetId = sheet.id();
+    JsonNode before = ContentSchemas.upgrade(sheet.type(), head.content());
     String checksum = db.queryForObject("SELECT content_checksum(?::jsonb)", String.class, text(content));
     boolean unchanged = checksum.equals(head.checksum()) && head.schemaVersion() == ContentSchemas.CONTENT_SCHEMA_VERSION;
     Rev latest = latestRevision(sheetId);
@@ -277,6 +370,7 @@ public class ContentService {
       if (sealed != null) created.add(sealed);
       head = writeHead(actor, workspaceId, sheetId, content);
       syncLinks(actor, workspaceId, sheetId, ContentSchemas.sheetRefs(sheet.type(), content));
+      recordAssignments(actor, workspaceId, sheetId, sheet.type(), before, content, head.version(), source);
     }
     if (checkpoint) {
       created.add(insertRevision(sheetId, content, ContentSchemas.CONTENT_SCHEMA_VERSION, actor.userId(), "checkpoint", head.version(),
@@ -288,6 +382,118 @@ public class ContentService {
     }
     if (!created.isEmpty()) latest = latestRevision(sheetId);
     return Dtos.SaveSheetContentResponse.of(toContent(sheet, head, latest), unchanged && !checkpoint, created);
+  }
+
+  /** Remove references the server would reject, so CRDT content can always be persisted. */
+  private JsonNode dropInvalidRefs(UUID workspaceId, SheetRows.SheetRow sheet, JsonNode previous, JsonNode content) {
+    SheetType type = sheet.type();
+    Set<String> before = new HashSet<>(ContentSchemas.sheetRefs(type, previous));
+    List<String> added = ContentSchemas.sheetRefs(type, content).stream().filter(r -> !before.contains(r)).distinct().toList();
+    Set<String> okRefs = new HashSet<>();
+    List<String> validRefs = added.stream().filter(ContentService::isUuid).toList();
+    if (!validRefs.isEmpty()) {
+      okRefs.addAll(db.queryForList("SELECT id::text FROM sheets WHERE workspace_id = ? AND id = ANY(?::uuid[]) AND id <> ?", String.class,
+          workspaceId, validRefs.toArray(String[]::new), sheet.id()));
+    }
+    String self = sheet.id().toString();
+    java.util.function.Predicate<String> refOk = id -> (before.contains(id) && !id.equals(self)) || okRefs.contains(id);
+    Set<String> prevAssignees = new HashSet<>(ContentSchemas.assigneeIds(type, previous));
+    List<String> newAssignees =
+        ContentSchemas.assigneeIds(type, content).stream().filter(x -> !prevAssignees.contains(x)).distinct().filter(ContentService::isUuid).toList();
+    Set<String> okAssignees = new HashSet<>();
+    if (!newAssignees.isEmpty()) {
+      okAssignees.addAll(db.queryForList("SELECT user_id::text FROM workspace_members WHERE workspace_id = ? AND user_id = ANY(?::uuid[])",
+          String.class, workspaceId, newAssignees.toArray(String[]::new)));
+    }
+    ObjectNode out = content.deepCopy();
+    switch (type) {
+      case RICH_TEXT -> {
+        for (JsonNode b : out.path("blocks")) {
+          if (!b.has("spans")) continue;
+          ArrayNode spans = mapper.createArrayNode();
+          for (JsonNode sp : b.get("spans")) {
+            JsonNode link = sp.get("link");
+            if (link != null && "sheet".equals(link.path("kind").asText()) && !refOk.test(link.path("sheetId").asText())) {
+              ObjectNode plain = mapper.createObjectNode();
+              plain.set("text", sp.get("text"));
+              if (sp.has("marks")) plain.set("marks", sp.get("marks"));
+              spans.add(plain);
+            } else {
+              spans.add(sp);
+            }
+          }
+          ((ObjectNode) b).set("spans", InlineMarkdown.normalize(spans));
+        }
+      }
+      case NOTE -> {
+        ArrayNode links = mapper.createArrayNode();
+        for (JsonNode l : out.path("links")) if (refOk.test(l.asText())) links.add(l);
+        out.set("links", links);
+      }
+      case TASK_BOARD -> {
+        for (JsonNode t : out.path("tasks")) {
+          ArrayNode ids = mapper.createArrayNode();
+          for (JsonNode x : t.path("assigneeIds")) {
+            String id = x.asText();
+            if (prevAssignees.contains(id) || okAssignees.contains(id)) ids.add(x);
+          }
+          ((ObjectNode) t).set("assigneeIds", ids);
+        }
+      }
+      default -> {
+      }
+    }
+    return out;
+  }
+
+  private static boolean isUuid(String s) {
+    return s.matches("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
+  }
+
+  /**
+   * Write content materialized from the shared CRDT document to the head (and optionally a named
+   * checkpoint revision). Same snapshot rules, validation and links as a REST save, without a
+   * baseVersion: the CRDT already merged every concurrent edit. References the server would refuse
+   * are dropped (their text stays). Returns null for archived sheets (they are read-only).
+   */
+  public Dtos.SaveSheetContentResponse writeFromCollaboration(Actor actor, UUID workspaceId, UUID sheetId, JsonNode raw, boolean checkpoint,
+                                                              String label) {
+    return tx.execute(status -> {
+      SheetRows.SheetRow sheet = sheets.load(workspaceId, sheetId, true);
+      if (sheet.archived()) {
+        if (checkpoint) throw ApiException.conflict("SHEET_ARCHIVED", "Restore the sheet before saving a version of it");
+        return null;
+      }
+      Head head = loadHead(workspaceId, sheetId);
+      JsonNode previous = ContentSchemas.upgrade(sheet.type(), head.content());
+      JsonNode cleaned = dropInvalidRefs(workspaceId, sheet, previous, raw);
+      JsonNode content = validate(workspaceId, sheet, previous, cleaned);
+      return writeContent(actor, workspaceId, sheet, head, content, checkpoint, label, "live");
+    });
+  }
+
+  @Transactional
+  public Dtos.SaveSheetContentResponse save(Actor actor, UUID workspaceId, UUID sheetId, int baseVersion, JsonNode raw, boolean checkpoint,
+                                            String label) {
+    policy.authorize(actor.userId(), workspaceId, Role.Action.SHEET_UPDATE);
+    // The sheet row lock serialises saves, restores, archive and delete for this sheet.
+    SheetRows.SheetRow sheet = lockActiveSheet(workspaceId, sheetId, "editing");
+    Head head = loadHead(workspaceId, sheetId);
+    staleCheck(head, baseVersion);
+    JsonNode previous = ContentSchemas.upgrade(sheet.type(), head.content());
+    JsonNode content = validate(workspaceId, sheet, previous, raw);
+    Dtos.SaveSheetContentResponse res = writeContent(actor, workspaceId, sheet, head, content, checkpoint, label, "rest");
+    CollabHooks h = hooks;
+    if (!res.unchanged() && h != null && TransactionSynchronizationManager.isSynchronizationActive()) {
+      SheetType type = sheet.type();
+      TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+        @Override
+        public void afterCommit() {
+          safely("afterRestSave", () -> h.afterRestSave(workspaceId, sheetId, type, content, actor));
+        }
+      });
+    }
+    return res;
   }
 
   public Page<Dtos.RevisionDto> listRevisions(Actor actor, UUID workspaceId, UUID sheetId, int limit, String cursor) {
@@ -338,30 +544,53 @@ public class ContentService {
   }
 
   /** Restore = write the old content as a NEW head version and a NEW revision. History is never rewritten. */
-  @Transactional
   public Dtos.SaveSheetContentResponse restore(Actor actor, UUID workspaceId, UUID sheetId, UUID revisionId, int baseVersion) {
     policy.authorize(actor.userId(), workspaceId, Role.Action.SHEET_UPDATE);
-    SheetRows.SheetRow sheet = lockActiveSheet(workspaceId, sheetId, "restoring a revision of");
-    Rev rev = loadRevision(sheetId, revisionId);
-    Head head = loadHead(workspaceId, sheetId);
-    staleCheck(head, baseVersion);
-    JsonNode content = ContentSchemas.upgrade(sheet.type(), rev.content());
-    List<Dtos.RevisionDto> created = new ArrayList<>();
-    // Never lose head content that is not in history: always seal it first.
-    Dtos.RevisionDto sealed = maybeSealHead(actor, head, latestRevision(sheetId), true);
-    if (sealed != null) created.add(sealed);
-    head = writeHead(actor, workspaceId, sheetId, content);
-    syncLinks(actor, workspaceId, sheetId, ContentSchemas.sheetRefs(sheet.type(), content));
-    Dtos.RevisionDto restored = insertRevision(sheetId, content, ContentSchemas.CONTENT_SCHEMA_VERSION, actor.userId(), "restore",
-        head.version(), null, rev.dto().id());
-    created.add(restored);
-    Map<String, Object> meta = new LinkedHashMap<>();
-    meta.put("restoredRevisionId", rev.dto().id().toString());
-    meta.put("restoredRevisionNumber", rev.dto().number());
-    meta.put("newRevisionNumber", restored.number());
-    meta.put("contentVersion", head.version());
-    event(actor, workspaceId, "sheet.revision_restored", sheetId, meta);
-    return Dtos.SaveSheetContentResponse.of(toContent(sheet, head, latestRevision(sheetId)), false, created);
+    // Persist live edits held in memory first, so sealing the head below includes them.
+    CollabHooks h = hooks;
+    if (h != null) safely("flush", () -> h.flush(workspaceId, sheetId));
+    Integer[] newEpoch = {null};
+    Dtos.SaveSheetContentResponse result = tx.execute(status -> {
+      policy.authorize(actor.userId(), workspaceId, Role.Action.SHEET_UPDATE);
+      SheetRows.SheetRow sheet = lockActiveSheet(workspaceId, sheetId, "restoring a revision of");
+      Rev rev = loadRevision(sheetId, revisionId);
+      Head head = loadHead(workspaceId, sheetId);
+      staleCheck(head, baseVersion);
+      JsonNode content = ContentSchemas.upgrade(sheet.type(), rev.content());
+      JsonNode before = ContentSchemas.upgrade(sheet.type(), head.content());
+      List<Dtos.RevisionDto> created = new ArrayList<>();
+      // Never lose head content that is not in history: always seal it first.
+      Dtos.RevisionDto sealed = maybeSealHead(actor, head, latestRevision(sheetId), true);
+      if (sealed != null) created.add(sealed);
+      head = writeHead(actor, workspaceId, sheetId, content);
+      syncLinks(actor, workspaceId, sheetId, ContentSchemas.sheetRefs(sheet.type(), content));
+      Dtos.RevisionDto restored = insertRevision(sheetId, content, ContentSchemas.CONTENT_SCHEMA_VERSION, actor.userId(), "restore",
+          head.version(), null, rev.dto().id());
+      created.add(restored);
+      recordAssignments(actor, workspaceId, sheetId, sheet.type(), before, content, head.version(), "restore");
+      Map<String, Object> payload = new LinkedHashMap<>();
+      payload.put("sheetId", sheetId.toString());
+      payload.put("actorId", actor.userId().toString());
+      payload.put("revisionId", restored.id().toString());
+      payload.put("restoredRevisionNumber", rev.dto().number());
+      payload.put("newRevisionNumber", restored.number());
+      outbox.enqueue("sheet.restored:" + restored.id(), "sheet.restored", workspaceId, payload);
+      Map<String, Object> meta = new LinkedHashMap<>();
+      meta.put("restoredRevisionId", rev.dto().id().toString());
+      meta.put("restoredRevisionNumber", rev.dto().number());
+      meta.put("newRevisionNumber", restored.number());
+      meta.put("contentVersion", head.version());
+      event(actor, workspaceId, "sheet.revision_restored", sheetId, meta);
+      // New collaboration epoch: the live document becomes exactly the restored content, and
+      // updates from the old epoch (for example an offline client) can no longer be applied.
+      newEpoch[0] = crdt.resetEpoch(workspaceId, sheetId, sheet.type(), content);
+      return Dtos.SaveSheetContentResponse.of(toContent(sheet, head, latestRevision(sheetId)), false, created);
+    });
+    if (newEpoch[0] != null && h != null) {
+      int epoch = newEpoch[0];
+      safely("afterEpochReset", () -> h.afterEpochReset(workspaceId, sheetId, epoch));
+    }
+    return result;
   }
 
   public Dtos.SheetLinksDto links(Actor actor, UUID workspaceId, UUID sheetId) {

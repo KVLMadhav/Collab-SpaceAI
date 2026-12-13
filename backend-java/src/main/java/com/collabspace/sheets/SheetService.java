@@ -35,8 +35,11 @@ public class SheetService {
   private final SheetRows rows;
   private final ContentService contents;
   private final AuditService audit;
+  private final com.collabspace.common.AuthChanges authChanges;
 
-  public SheetService(JdbcTemplate db, Policy policy, SheetRows rows, ContentService contents, AuditService audit) {
+  public SheetService(JdbcTemplate db, Policy policy, SheetRows rows, ContentService contents, AuditService audit,
+                      com.collabspace.common.AuthChanges authChanges) {
+    this.authChanges = authChanges;
     this.db = db;
     this.policy = policy;
     this.rows = rows;
@@ -189,6 +192,8 @@ public class SheetService {
          WHERE workspace_id = ? AND id = ?""",
         archived ? "ARCHIVED" : "ACTIVE", archived ? "ARCHIVED" : "ACTIVE", actor.userId(), workspaceId, sheetId);
     event(actor, workspaceId, archived ? "sheet.archived" : "sheet.restored", sheetId, Map.of());
+    // Live editors switch to read-only (or back) after commit.
+    authChanges.notify(com.collabspace.common.AuthChanges.Event.sheet(workspaceId, sheetId));
     return reload(workspaceId, sheetId);
   }
 
@@ -204,6 +209,7 @@ public class SheetService {
     if (!sheet.archived()) throw ApiException.conflict("SHEET_NOT_ARCHIVED", "Archive the sheet before deleting it permanently");
     Integer n = db.queryForObject("SELECT count(*)::int FROM sheet_versions WHERE sheet_id = ?", Integer.class, sheetId);
     db.update("DELETE FROM sheets WHERE workspace_id = ? AND id = ?", workspaceId, sheetId);
+    authChanges.notify(com.collabspace.common.AuthChanges.Event.sheet(workspaceId, sheetId));
     event(actor, workspaceId, "sheet.deleted", sheetId, Map.of("title", sheet.title(), "type", sheet.type().name(), "revisionCount", n));
   }
 }

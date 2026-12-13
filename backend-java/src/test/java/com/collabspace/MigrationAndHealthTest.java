@@ -54,9 +54,14 @@ class MigrationAndHealthTest extends IntegrationTest {
   void errorsAreJsonEvenWhenTheClientOnlyAcceptsAnEventStream() {
     Api api = anon();
     api.extraHeaders.put("accept", "text/event-stream");
+    Api.Res missing = api.get("/api/v1/nope/stream");
+    assertThat(missing.status()).isEqualTo(404);
+    assertThat(missing.code()).isEqualTo("NOT_FOUND");
+    // The live stream exists since Day 4; without a session it must refuse with a JSON 401, not an SSE frame.
     Api.Res r = api.get("/api/v1/notifications/stream");
-    assertThat(r.status()).isEqualTo(404);
-    assertThat(r.code()).isEqualTo("NOT_FOUND");
+    assertThat(r.status()).isEqualTo(401);
+    assertThat(r.code()).isEqualTo("UNAUTHENTICATED");
+    assertThat(r.headers().firstValue("content-type").orElse("")).startsWith("application/json");
   }
 
   @Test

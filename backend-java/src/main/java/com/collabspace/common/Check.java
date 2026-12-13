@@ -78,6 +78,15 @@ public final class Check {
     return s;
   }
 
+  /** Zod .strict(): reject keys the schema does not name. */
+  public void strict(JsonNode obj, String... allowed) {
+    if (obj == null || !obj.isObject()) return;
+    Set<String> ok = Set.of(allowed);
+    obj.fieldNames().forEachRemaining(f -> {
+      if (!ok.contains(f)) issue("body", "Unrecognized key: \"" + f + "\"");
+    });
+  }
+
   public String email(JsonNode obj, String field) {
     String s = string(obj, field, 0, Integer.MAX_VALUE, true, true);
     if (s == null) return null;

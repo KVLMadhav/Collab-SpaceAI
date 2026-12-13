@@ -39,7 +39,8 @@ public class ActorResolver implements HandlerMethodArgumentResolver {
     return new Auth(() -> resolve(req));
   }
 
-  private Actor resolve(HttpServletRequest req) {
+  /** The actor of a request, or 401 UNAUTHENTICATED. Also used before a WebSocket upgrade. */
+  public Actor resolve(HttpServletRequest req) {
     Cookie c = WebUtils.getCookie(req, Cookies.ACCESS);
     if (c == null || c.getValue().isEmpty()) throw ApiException.unauthenticated();
     TokenService.AccessClaims claims = tokens.verifyAccess(c.getValue());
