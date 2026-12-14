@@ -10,3 +10,6 @@ csa:
     stream-heartbeat-ms: 500
     stream-recheck-ms: 500
     stream-max-per-user: 2
+  # Tests run the AI indexer by hand (indexer.runOnce) so the index is deterministic.
+  ai:
+    indexer-enabled: false

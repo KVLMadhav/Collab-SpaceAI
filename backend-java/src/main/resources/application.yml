@@ -69,6 +69,24 @@ csa:
     stream-heartbeat-ms: ${NOTIFY_STREAM_HEARTBEAT_MS:25000}
     stream-recheck-ms: ${NOTIFY_STREAM_RECHECK_MS:15000}
     stream-max-per-user: ${NOTIFY_STREAM_MAX_PER_USER:10}
+  # Day 5: workspace-aware AI. The defaults never call a paid service (fake providers, real calls off).
+  ai:
+    enabled: ${AI_ENABLED:true}
+    chat-provider: ${AI_CHAT_PROVIDER:fake}
+    chat-model: ${AI_CHAT_MODEL:claude-opus-5-5}
+    max-output-tokens: ${AI_MAX_OUTPUT_TOKENS:4000}
+    real-calls-enabled: ${AI_REAL_CALLS_ENABLED:false}
+    daily-real-call-limit: ${AI_DAILY_REAL_CALL_LIMIT:200}
+    timeout-ms: ${AI_TIMEOUT_MS:20000}
+    rate-limit-per-minute: ${AI_RATE_LIMIT_PER_MINUTE:20}
+    embedding-provider: ${AI_EMBEDDING_PROVIDER:fake}
+    embedding-url: ${AI_EMBEDDING_URL:}
+    embedding-model: ${AI_EMBEDDING_MODEL:voyage-3.5-lite}
+    embedding-api-key: ${AI_EMBEDDING_API_KEY:}
+    embedding-dim: ${AI_EMBEDDING_DIM:256}
+    indexer-enabled: ${AI_INDEXER_ENABLED:true}
+    indexer-poll-ms: ${AI_INDEXER_POLL_MS:2000}
+    anthropic-api-key: ${ANTHROPIC_API_KEY:}
 
 logging:
   level:

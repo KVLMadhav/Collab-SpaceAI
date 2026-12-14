@@ -69,7 +69,7 @@ public final class Anchors {
   }
 
   /** JS-style clip: at most n UTF-16 units, the last one an ellipsis. */
-  static String clip(String s, int n) {
+  public static String clip(String s, int n) {
     return s.length() > n ? s.substring(0, n - 1) + "…" : s;
   }
 
@@ -82,7 +82,7 @@ public final class Anchors {
   }
 
   /** JavaScript String(value) for the JSON scalars a table cell can hold. */
-  static String jsString(JsonNode v) {
+  public static String jsString(JsonNode v) {
     if (v.isTextual()) return v.asText();
     if (v.isBoolean()) return v.asBoolean() ? "true" : "false";
     if (v.isNumber()) {

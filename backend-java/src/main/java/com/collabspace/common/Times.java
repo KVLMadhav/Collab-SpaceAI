@@ -12,6 +12,11 @@ public final class Times {
 
   private Times() {}
 
+  /** JavaScript's Date.toISOString(): UTC, always with milliseconds. */
+  public static String iso(java.time.Instant t) {
+    return ISO_MILLIS.format(t);
+  }
+
   public static String iso(ResultSet rs, String column) throws SQLException {
     OffsetDateTime t = rs.getObject(column, OffsetDateTime.class);
     return t == null ? null : ISO_MILLIS.format(t.toInstant());

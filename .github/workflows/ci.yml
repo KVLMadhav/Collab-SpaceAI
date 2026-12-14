@@ -169,7 +169,7 @@ jobs:
           terraform validate
 
   java:
-    name: Java backend (Day 1 to Day 4 port)
+    name: Java backend (Day 1 to Day 5 port)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
