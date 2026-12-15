@@ -73,6 +73,8 @@ public class CollabHub implements ContentService.CollabHooks, MessageListener {
   private static final Pattern THREAD_ID = Pattern.compile("^[0-9a-f-]{36}$");
 
   final CollabProperties opts;
+  /** Set when shutdown starts; new sockets are refused from then on. */
+  private volatile boolean draining;
   final CollabStore store;
   final ContentService contents;
   final ScheduledExecutorService scheduler;
@@ -571,6 +573,10 @@ public class CollabHub implements ContentService.CollabHooks, MessageListener {
     if (!socket.isOpen()) {
       return;
     }
+    if (draining) {
+      fail(socket, Protocol.GOING_AWAY, "SHUTTING_DOWN", "The server is restarting");
+      return;
+    }
     Room room;
     Conn c;
     while (true) {
@@ -908,8 +914,13 @@ public class CollabHub implements ContentService.CollabHooks, MessageListener {
     return rooms.size();
   }
 
-  @PreDestroy
-  public void shutdown() {
+  /**
+   * First step of shutdown, while the web server still runs (see {@code ShutdownDrain}): refuse new sockets,
+   * tell every open socket the server is going away (close code 1001, so browsers reconnect to another
+   * instance), then write every live room to the database. Safe to call more than once.
+   */
+  public void drain() {
+    draining = true;
     for (Conn c : conns) {
       c.close(Protocol.GOING_AWAY, "server shutting down");
     }
@@ -921,6 +932,11 @@ public class CollabHub implements ContentService.CollabHooks, MessageListener {
       }
     }
     rooms.clear();
+  }
+
+  @PreDestroy
+  public void shutdown() {
+    drain();
     try {
       listener.stop();
       listener.destroy();

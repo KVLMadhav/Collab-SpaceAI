@@ -15,6 +15,8 @@ class GlobalRateLimitTest extends IntegrationTest {
   @Test
   void theSixthRequestInAMinuteIs429AndHealthChecksAreExempt() {
     Api api = anon();
+    // Without a configured proxy the header is ignored: a client cannot pick its own address.
+    api.extraHeaders.put("x-forwarded-for", "203.0.113.7");
     for (int i = 0; i < 5; i++) {
       Api.Res r = api.get("/api/v1/auth/me");
       assertThat(r.status()).isEqualTo(401);
@@ -26,5 +28,6 @@ class GlobalRateLimitTest extends IntegrationTest {
     assertThat(Integer.parseInt(limited.headers().firstValue("retry-after").orElseThrow())).isBetween(1, 60);
     assertThat(api.get("/health/live").status()).isEqualTo(200);
     assertThat(redis.getExpire("rl:global:127.0.0.1")).isBetween(1L, 60L);
+    assertThat(redis.hasKey("rl:global:203.0.113.7")).isFalse();
   }
 }

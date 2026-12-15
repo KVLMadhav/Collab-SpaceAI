@@ -52,6 +52,7 @@ import jakarta.annotation.PreDestroy;
  */
 @Component
 public class NotificationStreams implements MessageListener {
+  private volatile boolean draining;
   private static final Logger log = LoggerFactory.getLogger(NotificationStreams.class);
   private static final MediaType JSON = MediaType.APPLICATION_JSON;
 
@@ -301,9 +302,23 @@ public class NotificationStreams implements MessageListener {
     }
   }
 
+  /**
+   * First step of shutdown (see {@code ShutdownDrain}): end every open stream so graceful shutdown does not wait
+   * for them. EventSource reconnects on its own and replays what it missed from Last-Event-ID.
+   */
+  public void drain() {
+    draining = true;
+    for (Set<Stream> set : List.copyOf(listeners.values())) for (Stream s : List.copyOf(set)) s.close();
+  }
+
+  /** True once shutdown has started; the controller then answers 503 instead of opening a stream. */
+  public boolean draining() {
+    return draining;
+  }
+
   @PreDestroy
   public void shutdown() {
-    for (Set<Stream> set : List.copyOf(listeners.values())) for (Stream s : List.copyOf(set)) s.close();
+    drain();
     try {
       container.stop();
       container.destroy();

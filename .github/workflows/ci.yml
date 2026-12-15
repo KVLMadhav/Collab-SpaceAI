@@ -132,15 +132,25 @@ jobs:
           retention-days: 7
 
   containers:
-    name: Container images and stack start
+    name: Containers, production build, restart and graceful stop
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
+    env:
+      CHROME_PATH: /usr/bin/google-chrome
+      E2E_ARTIFACTS: ${{ github.workspace }}/e2e-artifacts
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
       - name: Build and start the stack, wait for health checks
         run: |
-          export JWT_SECRET="$(openssl rand -hex 32)"
+          # Later steps restart the API, so the secret goes into the job environment too.
+          JWT_SECRET="$(openssl rand -hex 32)"
+          echo "JWT_SECRET=$JWT_SECRET" >> "$GITHUB_ENV"
+          export JWT_SECRET
           docker compose --profile app up -d --build --wait --wait-timeout 240
           curl -sf http://localhost:8080/healthz
           # The app shell carries the strict Content-Security-Policy and framing protection.
@@ -149,9 +159,48 @@ jobs:
           # The Java API is ready (database + Redis) and answers through nginx.
           docker compose --profile app exec -T api curl -sf http://127.0.0.1:4000/health/ready
           curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8080/api/v1/auth/me | grep -q 401
-      - name: Logs on failure
+      - name: A client cannot pick its own address with X-Forwarded-For
+        run: |
+          remaining() { curl -s -o /dev/null -D - -H "X-Forwarded-For: $1" http://localhost:8080/api/v1/auth/me | tr -d '\r' | awk -F': ' 'tolower($1)=="x-ratelimit-remaining"{print $2}'; }
+          first=$(remaining 203.0.113.1); second=$(remaining 203.0.113.2)
+          echo "remaining after two requests with different forged addresses: $first, $second"
+          # Both requests count against the same (real) client address.
+          test "$second" -eq $((first - 1))
+      - name: Demo seed through nginx, twice (the second run changes nothing)
+        run: |
+          SEED_BASE=http://localhost:8080 node scripts/seed-demo.mjs
+          SEED_BASE=http://localhost:8080 node scripts/seed-demo.mjs | tee seed2.log
+          grep -q 'already exists' seed2.log
+      - name: Day 6 two-user workflow against the containers (nginx, production bundle, Java API)
+        run: E2E_EXTERNAL_API=1 WEB_URL=http://localhost:8080 E2E_READY_URL=http://localhost:8080/healthz pnpm test:e2e:day6
+      - name: Data survives an API restart; the API stops gracefully on SIGTERM
+        run: |
+          users() { docker compose --profile app exec -T postgres psql -U collab -d collab_space -tAc 'SELECT count(*) FROM users'; }
+          before=$(users)
+          docker compose --profile app stop api
+          code=$(docker inspect -f '{{.State.ExitCode}}' "$(docker compose --profile app ps -a -q api)")
+          echo "API exit code after SIGTERM: $code"
+          # The JVM exits with 143 (128 + SIGTERM) once its shutdown hooks have finished.
+          case "$code" in 0|143) ;; *) exit 1 ;; esac
+          docker compose --profile app logs api > api-stop.log
+          grep 'shutdown: live connections closed' api-stop.log
+          grep 'Graceful shutdown complete' api-stop.log
+          docker compose --profile app up -d --wait --wait-timeout 120 api
+          after=$(users)
+          echo "users before restart: $before, after: $after"
+          test "$before" -gt 0 && test "$before" = "$after"
+          curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8080/api/v1/auth/me | grep -q 401
+      - name: Logs and evidence on failure
         if: failure()
-        run: docker compose --profile app logs --no-color --tail 200
+        run: docker compose --profile app logs --no-color --tail 300
+      - name: Upload failure evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: container-e2e-evidence
+          path: e2e-artifacts
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Stop (graceful) and reset
         if: always()
         run: docker compose --profile app down -v

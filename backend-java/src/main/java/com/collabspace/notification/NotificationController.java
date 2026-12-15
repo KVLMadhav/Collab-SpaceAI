@@ -173,6 +173,10 @@ public class NotificationController {
     String a = idQuery(c, "after", after);
     c.done();
     Actor actor = auth.actor();
+    if (streams.draining()) {
+      return ResponseEntity.status(503).header("Retry-After", "3").contentType(MediaType.APPLICATION_JSON)
+          .body(Map.of("error", Map.of("code", "SHUTTING_DOWN", "message", "The server is restarting")));
+    }
     String last = lastEventId != null && ID.matcher(lastEventId).matches() ? lastEventId : a;
     NotificationStreams.Stream s = streams.open(actor.userId(), actor.sessionId(), last);
     if (s == null) {

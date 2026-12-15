@@ -24,7 +24,7 @@ public final class Api {
   public String email;
   public String userId;
 
-  Api(String base) {
+  public Api(String base) {
     this.base = base;
   }
 
