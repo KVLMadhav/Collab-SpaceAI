@@ -1,4 +1,4 @@
-# Verification report: Java backend and JavaScript web app (Days 1 to 5)
+# Verification report: Java backend and JavaScript web app (Days 1 to 6)
 
 Date: 2026-12-15. Labels: **PASS** = the exact command ran and passed; **FAIL** = it ran and failed;
 **NOT TESTED** = it did not run. A document or an unexecuted command is never counted as proof.
@@ -59,11 +59,20 @@ version is in git history; its PASS results do not carry over.
 | WebSocket abuse tests (frame size, floods, foreign Origin, awareness spoofing) | **NOT TESTED** (handled in code) |
 | OpenAPI docs page | **GAP** |
 
+## 6a. Day 6 on the Java backend (2026-12-15)
+
+Details in `docs/day-6-report.md`. Two defects found and fixed: a graceful stop dropped collaboration sockets
+(close code 1006) and an open notification stream held shutdown for 30 s; and the compose setup trusted any
+private address as a proxy, so a client could forge `X-Forwarded-For` to get a fresh rate limit. Java tests:
+**205** (4 new). GitHub Actions run **49502693811**: all six jobs **PASS**, including the Day 6 two-user workflow
+against the production containers (17 views, 0 axe-core violations) and a graceful stop and restart with no data
+lost.
+
 ## 6. Still not tested (unchanged)
 
 Real AI model, cloud deployment, screen readers, data retention, account deletion and export.
 
 ## 7. Decision
 
-Fit for a **local demo** of Days 1 to 5 on Java and JavaScript. All six CI jobs passed on 2026-12-15 (run 49488578975).
+Fit for a **local demo** of Days 1 to 6 on Java and JavaScript. All six CI jobs passed on 2026-12-15 (Days 1 to 5: run 49488578975; Day 6: run 49502693811).
 Not fit for production: see section 5 and `docs/threat-model.md`.

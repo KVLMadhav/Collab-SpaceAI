@@ -76,7 +76,7 @@ The TypeScript API (`apps/api`) was removed after the Java backend was checked a
 converted to JavaScript. The day reports below were written for the TypeScript version; their PASS results
 were measured on that code. Current results: `docs/final-verification-report.md`.
 
-### Day 6: Complete product experience and quality gates (status in `docs/day-6-report.md`: all four checks PASS; screen-reader testing NOT TESTED)
+### Day 6: Complete product experience and quality gates (status in `docs/day-6-report.md`, Java and JavaScript: all four checks PASS; screen-reader testing NOT TESTED)
 Acceptance checks:
 1. Every implemented sheet type works through the real backend and real-time layer.
 2. Core workflows pass keyboard and automated accessibility checks.

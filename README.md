@@ -31,7 +31,7 @@ Most "collaborative app" demos stop at a shared text box. This one goes after th
   confirmation.
 - **Reliable notifications.** Business changes and notification events commit in one transaction (outbox);
   a leased, retrying worker delivers each notification once, with dead letters and a live stream.
-- **Engineering hygiene.** Argon2id, rotating refresh tokens with reuse detection, strict CSP, 201 Java tests
+- **Engineering hygiene.** Argon2id, rotating refresh tokens with reuse detection, strict CSP, 205 Java tests
   against real PostgreSQL and Redis, browser workflows and container start-up in CI.
 
 Built in daily milestones, each with a written report that labels every claim **PASS**, **FAIL** or
@@ -56,11 +56,12 @@ Captured from the local dev servers with the demo seed (`pnpm seed:demo`). The U
 | 3   | Real-time collaboration      | Yjs CRDT co-editing over authenticated WebSocket rooms; live cursors and presence; offline edits and reconnect; restore epochs so stale clients cannot overwrite a restore                          | [Day 3](docs/day-3-report.md)                                                     |
 | 4   | Discussion and notifications | Anchored comment threads, @mentions, task assignment history, invitations, ownership transfer; notifications through a transactional outbox with retrying workers, dead letters and a live stream   | [Day 4](docs/day-4-report.md)                                                     |
 | 5   | Workspace-aware AI           | Permission-filtered hybrid search (Postgres full text + vectors); cited answers, summaries, open-decision detection, task suggestions that need confirmation                                        | [Day 5](docs/day-5-report.md)                                                     |
-| 6   | Product quality              | Accessible workflows (axe-core: 17 views, 0 violations), two-user browser tests, Dockerfile + Compose, CI pipeline, demo seed                                                                       | [Day 6](docs/day-6-report.md)                                                     |
+| 6   | Product quality              | Accessible workflows (axe-core: 17 views, 0 violations), two-user browser tests (also against the production containers), graceful shutdown and trusted-proxy rules in Java, Compose, CI, demo seed | [Day 6](docs/day-6-report.md)                                                     |
 | 7   | Hardening and handover       | Threat model, Google Cloud Terraform (validated, **not applied**). The first version's metrics, alerts, fault injection and benchmarks are not in the Java backend                                  | [Day 7](docs/day-7-report.md) · [Verification](docs/final-verification-report.md) |
 
-Days 1 to 5 run on the Java backend and the JavaScript web app. The day reports were written for the first
-version of the project (a TypeScript API and web app, since replaced); each report says so at the top.
+Days 1 to 6 run on the Java backend and the JavaScript web app. The Day 1 to Day 5 reports were written for the
+first version of the project (a TypeScript API and web app, since replaced); each says so at the top. The Day 6
+report was written for the Java and JavaScript stack.
 
 ## Architecture
 
@@ -97,7 +98,7 @@ passed; **NOT TESTED** means it did not run.
 | --------------------------------------------------------------------------------------------------------------------------- | -------------- |
 | Format and lint (`pnpm format:check && pnpm lint`)                                                                          | **PASS**       |
 | Web and shared tests (`pnpm test`: shared 38, web 40) and production build                                                  | **PASS**       |
-| Java backend tests against real PostgreSQL and Redis (`mvn verify`: 201 tests, including the AI evaluation set)             | **PASS**       |
+| Java backend tests against real PostgreSQL and Redis (`mvn verify`: 205 tests, including the AI evaluation set)             | **PASS**       |
 | Same API contract as the removed TypeScript API (89 web-app calls compared)                                                 | **PASS**       |
 | Browser workflows (Day 3 to Day 6, two users, axe-core accessibility scans) and container start-up against the Java backend | **PASS** (CI)  |
 | Real AI model (Claude) answers and prompt-injection resistance                                                              | **NOT TESTED** |
@@ -243,5 +244,5 @@ docker/                       nginx config and security headers for the web imag
 | Image build fails with TLS errors behind a corporate proxy  | `EXTRA_CA_CERT=/path/ca.pem docker compose ... --build`                                                                                         |
 | Signed in, but every request is 401 on a non-localhost host | Secure cookies need HTTPS; put TLS in front, or use `http://localhost`                                                                          |
 | `/health/ready` is 503                                      | It names the dependency: `{"checks":{"database":"ok","redis":"unavailable"}}`. While Redis is down all REST requests fail closed (rate limiter) |
-| Everyone gets rate limited behind a proxy                   | Set `SERVER_FORWARD_HEADERS_STRATEGY=native` (the containers do) so the client address comes from the proxy's `X-Forwarded-For`                 |
+| Everyone gets rate limited behind a proxy                   | Set `SERVER_FORWARD_HEADERS_STRATEGY=native` and `SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES` to your proxy's exact address (the containers do)    |
 | Browser check fails with `csp violation`                    | New code used an inline `<style>`/`style` element or `eval`; see `apps/web/src/useDynamicCss.js`                                                |

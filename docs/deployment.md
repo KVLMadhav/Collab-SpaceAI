@@ -94,8 +94,13 @@ exempt from the rate limiter, so a Redis outage shows as a failed probe rather t
 
 - Deploys and scale-in close WebSockets; clients reconnect within seconds and resync. Users see a short
   "reconnecting" state; edits are kept in the browser meanwhile.
-- In-memory rooms are flushed on graceful shutdown (SIGTERM → `CollabHub.shutdown()`); Cloud Run sends
-  SIGTERM with 10 s grace. A hard kill loses only updates not yet acknowledged, which browsers resend.
+- On SIGTERM, `ShutdownDrain` runs before Spring's graceful shutdown: sockets get close code 1001 and every
+  in-memory room is written to the database, then notification streams are ended (Day 6, `GracefulShutdownTest`:
+  under a second locally). Before Day 6 an open notification stream held graceful shutdown for its whole
+  30 s phase, longer than Cloud Run's 10 s grace, so the final flush could be cut off by the kill. Cloud Run
+  sends SIGTERM with 10 s grace; Spring still waits up to 30 s for ordinary requests (an AI call can take
+  20 s), so a slow request at that moment is cut off. A hard kill loses only updates not yet acknowledged,
+  which browsers resend.
 - Migrations that lock large tables (e.g. adding a column with a volatile default) will block writes; review
   each migration's locks before release.
 - Two releases in quick succession can briefly run old and new API code side by side; the CRDT protocol version
