@@ -3,7 +3,7 @@ package com.collabspace.ai;
 import java.util.List;
 
 /**
- * Chat ("generation") providers (port of apps/api/src/modules/ai/chat.ts). A provider receives ONLY:
+ * Chat ("generation") providers. A provider receives ONLY:
  * the task, the user's question, the authorized evidence (already filtered by permission) and, for
  * task proposals, the member list (id + display name). It never receives configuration,
  * credentials, other workspaces or tools, and its output is data that the service validates; it

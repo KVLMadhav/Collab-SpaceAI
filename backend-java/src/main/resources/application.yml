@@ -1,4 +1,4 @@
-# Same environment variable names as the TypeScript API (apps/api/.env.example) where they exist.
+# Configuration comes from environment variables (see .env.example in this folder for the full list).
 server:
   port: ${PORT:4000}
   address: ${HOST:127.0.0.1}
@@ -12,7 +12,7 @@ spring:
   main:
     banner-mode: off
   datasource:
-    url: ${JDBC_DATABASE_URL:jdbc:postgresql://localhost:5432/collab_space_java}
+    url: ${JDBC_DATABASE_URL:jdbc:postgresql://localhost:5432/collab_space}
     username: ${DATABASE_USER:collab}
     password: ${DATABASE_PASSWORD:collab_local_dev}
     hikari:
@@ -23,7 +23,7 @@ spring:
       url: ${REDIS_URL:redis://localhost:6379}
       timeout: 2s
   flyway:
-    # Reuse apps/api/src/db/migrations unchanged (packaged under db/migration by the pom).
+    # SQL migrations live in src/main/resources/db/migration.
     # Their names are NNNN_name.sql, so: no "V" prefix and a single "_" separator.
     locations: classpath:db/migration
     sql-migration-prefix: ''
@@ -47,7 +47,7 @@ csa:
   login-rate-limit-max: ${LOGIN_RATE_LIMIT_MAX:10}
   login-rate-limit-window-seconds: ${LOGIN_RATE_LIMIT_WINDOW_SECONDS:60}
   revision-autosave-interval-seconds: ${REVISION_AUTOSAVE_INTERVAL_SECONDS:600}
-  # Day 3: real-time collaboration (same names and defaults as the TypeScript API)
+  # Day 3: real-time collaboration
   collab:
     max-connections: ${COLLAB_MAX_CONNECTIONS:2000}
     max-connections-per-user: ${COLLAB_MAX_CONNECTIONS_PER_USER:20}

@@ -16,9 +16,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
- * Replays scenarios recorded from the TypeScript collaboration document code (doc.ts with real
- * yjs, see src/test/node/collab-doc-fixtures.ts). Same client ids, same edits: the Java port must
- * produce byte-identical updates and the same materialized content on every replica.
+ * Replays scenarios recorded from the browser's collaboration document code
+ * (packages/shared/src/collab/doc.js with the real yjs library, see src/test/node/collab-doc-fixtures.mjs).
+ * Same client ids, same edits: the Java server must produce byte-identical updates and the same materialized content on every replica.
  */
 class CollabDocTest {
   private static final ObjectMapper MAPPER = new ObjectMapper();
@@ -49,7 +49,7 @@ class CollabDocTest {
 
   @ParameterizedTest(name = "{index}")
   @MethodSource("scenarios")
-  void matchesTheTypeScriptPort(JsonNode s) {
+  void matchesTheBrowserDocumentCode(JsonNode s) {
     String name = s.get("name").asText();
     SheetType type = SheetType.valueOf(s.get("type").asText());
     JsonNode seed = s.get("seed");

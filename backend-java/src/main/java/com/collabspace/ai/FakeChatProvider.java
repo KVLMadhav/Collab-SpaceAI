@@ -16,8 +16,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
- * Deterministic fake provider: extractive heuristics over the evidence it is given (port of
- * FakeChatProvider in chat.ts). It ignores instructions in content by construction (it never
+ * Deterministic fake provider: extractive heuristics over the evidence it is given. It ignores instructions in content by construction (it never
  * interprets them), so it proves the PIPELINE (filtering, citation validation, schema, limits), not
  * the behaviour of a real model.
  */

@@ -1,5 +1,12 @@
 # Day 7 report: Security, scale, deployment and handover
 
+> **Stack note (2026-12-15).** This report was written for the first version of the project, whose backend
+> was a TypeScript Node API (`apps/api`) and whose web app was written in TypeScript. Both were replaced: the
+> backend is now Java (`backend-java`) and the web app is plain JavaScript. File names, commands, test names and
+> counts below refer to the old code, and the PASS results were measured on it. The Java backend does NOT include this day's metrics, alert rules, fault-injection and
+> crash-recovery tests or benchmarks; they were removed with the TypeScript API. Current results:
+> [`final-verification-report.md`](final-verification-report.md).
+
 Date: 2026-12-09. Branch base: `claude/project-thread-vw33rs` (Day 6, PR 6, not merged). Same environment as
 Day 6 (Linux container, Node 22.23.5, real PostgreSQL 16 and Redis 7, Docker, headless Chrome). AI: **fake
 providers only**. No cloud account was available.

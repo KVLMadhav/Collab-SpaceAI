@@ -11,7 +11,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Port of health/routes.ts. Both endpoints are exempt from the rate limiter (see EdgeFilter). */
+/** Both endpoints are exempt from the rate limiter (see EdgeFilter). */
 @RestController
 public class HealthController {
   private final JdbcTemplate db;

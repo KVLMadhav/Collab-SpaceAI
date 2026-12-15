@@ -22,7 +22,7 @@ import com.collabspace.sheets.content.SheetType;
 import com.collabspace.workspace.WorkspaceController.Paging;
 import com.fasterxml.jackson.databind.JsonNode;
 
-/** Port of sheets/routes.ts: catalog, content (with ETag), revision history and links. */
+/** catalog, content (with ETag), revision history and links. */
 @RestController
 @RequestMapping("/api/v1/workspaces/{workspaceId}/sheets")
 public class SheetController {

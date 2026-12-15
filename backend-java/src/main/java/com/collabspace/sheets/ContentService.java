@@ -42,7 +42,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 /**
- * Port of sheets/content-service.ts: validated head content with optimistic concurrency, immutable
+ * validated head content with optimistic concurrency, immutable
  * revisions (created / autosave seal / checkpoint / restore / duplicate), comparison metadata,
  * restore-as-new-revision, and derived cross-sheet links with backlinks (Day 2); the shared write
  * path for live-editing snapshots, collaboration hooks and the CRDT epoch reset on restore (Day 3);

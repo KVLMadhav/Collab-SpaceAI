@@ -3,7 +3,7 @@ package com.collabspace.collab;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
-/** Real-time collaboration limits and timings (same names and defaults as the TypeScript API's COLLAB_* settings). */
+/** Real-time collaboration limits and timings. */
 @ConfigurationProperties(prefix = "csa.collab")
 public record CollabProperties(
     @DefaultValue("2000") int maxConnections,

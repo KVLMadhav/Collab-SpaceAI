@@ -17,7 +17,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 /**
- * Everything the Fastify app does in onRequest/onSend hooks, in the same order:
+ * What every request passes through, in this order:
  * correlation ID, security headers (helmet defaults without CSP), the general per-IP Redis rate
  * limit (health checks exempt), the cross-origin check for unsafe methods, and the body size limit.
  */
@@ -67,7 +67,7 @@ public class EdgeFilter extends OncePerRequestFilter {
     } catch (ApiException e) {
       if (!res.isCommitted()) errors.write(req, res, e);
     } catch (org.springframework.dao.DataAccessException e) {
-      // Fail closed, like the TypeScript limiter (skipOnError: false): no Redis, no requests.
+      // Fail closed: no Redis, no requests.
       logger.error("rate limiter unavailable", e);
       if (!res.isCommitted()) errors.write(req, res, new ApiException(500, "INTERNAL_ERROR", "Something went wrong"));
     }

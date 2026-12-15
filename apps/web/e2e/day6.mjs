@@ -1,7 +1,7 @@
 // Day 6 main two-user browser workflow against the REAL stack: API (started by this script with the
 // fake AI providers), Vite dev server (or the built web app behind nginx), PostgreSQL and Redis.
 //
-// Usage (repo root, web app reachable at WEB_URL, apps/api/.env loaded, port 4000 free):
+// Usage (repo root, web app reachable at WEB_URL, JWT_SECRET set, Java backend built (backend-java/target/*.jar), port 4000 free):
 //   CHROME_PATH=/usr/bin/google-chrome node apps/web/e2e/day6.mjs
 // Against an already running stack (e.g. docker compose): E2E_EXTERNAL_API=1 WEB_URL=http://localhost:8080 ...
 //

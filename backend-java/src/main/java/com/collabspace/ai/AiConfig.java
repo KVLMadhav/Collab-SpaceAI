@@ -12,7 +12,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PreDestroy;
 
 /**
- * Builds the Day 5 providers from configuration (port of apps/api/src/modules/ai/providers.ts). The
+ * Builds the Day 5 providers from configuration. The
  * fake providers are the default, so a fresh checkout, the test suite and CI never call a paid
  * service. The real chat provider is only built when csa.ai.chat-provider=anthropic, and the service
  * still refuses it at call time unless csa.ai.real-calls-enabled=true.
@@ -47,7 +47,7 @@ public class AiConfig {
     return indexer;
   }
 
-  /** The background indexer runs in the API process when enabled (the TypeScript API can also run it in a worker). */
+  /** The background indexer runs in the API process when enabled. */
   @EventListener(ApplicationReadyEvent.class)
   public void startIndexer() {
     if (props.indexerEnabled() && indexer != null) indexer.start(props.indexerPollMs());

@@ -20,12 +20,11 @@ import com.collabspace.sheets.content.ContentSchemas;
 import com.fasterxml.jackson.databind.JsonNode;
 
 /**
- * Port of apps/api/src/modules/ai/routes.ts. Every route needs a session and workspace membership
+ * Every route needs a session and workspace membership
  * (outsiders get 404, like any workspace route).
  *
- * <p>One difference from the TypeScript API: there a client that disconnects cancels the model call.
- * A servlet request gives no portable "client went away" event, so here the time limit is what ends
- * an abandoned call ({@link CancelToken#NONE}).
+ * <p>A client that disconnects does not cancel the model call: a servlet request gives no portable
+ * "client went away" event, so the time limit is what ends an abandoned call ({@link CancelToken#NONE}).
  */
 @RestController
 @RequestMapping("/api/v1/workspaces/{workspaceId}/ai")

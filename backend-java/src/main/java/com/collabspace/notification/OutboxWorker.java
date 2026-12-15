@@ -39,7 +39,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PreDestroy;
 
 /**
- * Background worker for the transactional outbox. Port of apps/api/src/modules/notification/worker.ts.
+ * Background worker for the transactional outbox. 
  *
  * <p>Delivery contract:
  * <ul>

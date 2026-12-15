@@ -12,7 +12,7 @@ import com.collabspace.support.IntegrationTest;
 class MigrationAndHealthTest extends IntegrationTest {
 
   @Test
-  void flywayAppliesTheExistingTypeScriptMigrationsUnchanged() {
+  void flywayAppliesEveryMigration() {
     List<String> applied = db.queryForList(
         "SELECT script FROM flyway_schema_history WHERE success ORDER BY installed_rank", String.class);
     assertThat(applied).containsExactly("0001_foundation.sql", "0002_sheet_content_history.sql", "0003_collaboration.sql",

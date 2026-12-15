@@ -48,7 +48,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 
 /**
  * Day 5 AI assistant against the real API, PostgreSQL and Redis, with the FAKE providers (no model is
- * called). A port of apps/api/test/ai.test.ts. These tests prove retrieval, permission filtering,
+ * called). These tests prove retrieval, permission filtering,
  * citation validation, schema checks, limits and the confirmation flow. They do not prove the quality
  * of a real model's answers.
  */
@@ -232,7 +232,7 @@ class AiTest extends AiFixtures {
   @Order(22)
   void archivedSheetsDisappearAtQueryTimeAndComeBackOnRestore() {
     java.util.function.Supplier<Boolean> hasArch = () -> {
-      JsonNode res = t.viewer().get(ai(t.ws(), "search?q=Fastify%20PostgreSQL%20revisions")).body();
+      JsonNode res = t.viewer().get(ai(t.ws(), "search?q=Spring%20Boot%20PostgreSQL%20revisions")).body();
       return find(res.path("results"), r -> r.path("sheetId").asText().equals(t.sheet("arch"))) != null;
     };
     String sheetUrl = "/api/v1/workspaces/" + t.ws() + "/sheets/" + t.sheet("arch");

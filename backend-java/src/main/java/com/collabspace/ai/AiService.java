@@ -52,7 +52,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.annotation.PreDestroy;
 
 /**
- * The AI assistant (port of apps/api/src/modules/ai/service.ts). Order of every request:
+ * The AI assistant. Order of every request:
  * authorize (404 outsiders) → enabled? → per-user rate limit → retrieval with the permission filter
  * in SQL → empty evidence short-circuits to "insufficient evidence" (no model call) → cost budget →
  * model call with time limit and cancellation → size limit → JSON parse → strict schema → citation
@@ -169,7 +169,7 @@ public class AiService {
     calls.shutdownNow();
   }
 
-  // Test hooks (the TypeScript tests build a separate app per configuration instead).
+  // Test hooks.
   public ChatProvider chat() {
     return chat;
   }

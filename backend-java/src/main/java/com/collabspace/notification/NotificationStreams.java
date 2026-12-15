@@ -39,7 +39,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PreDestroy;
 
 /**
- * Live in-app notifications over Server-Sent Events. Port of apps/api/src/modules/notification/stream.ts.
+ * Live in-app notifications over Server-Sent Events. 
  *
  * <ul>
  *   <li>The channel is the authenticated user: the route takes no user id.</li>

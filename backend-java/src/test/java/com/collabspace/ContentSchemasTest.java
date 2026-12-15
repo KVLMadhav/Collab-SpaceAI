@@ -16,7 +16,7 @@ import com.collabspace.support.Api;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
-/** Unit tests of the Java port of packages/shared/src/sheet-content.ts (no database). */
+/** Unit tests of the content schemas (same rules as packages/shared/src/sheet-content.js) (no database). */
 class ContentSchemasTest {
   private static String id() {
     return UUID.randomUUID().toString();

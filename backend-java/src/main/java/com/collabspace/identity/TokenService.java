@@ -21,7 +21,7 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 
 /**
- * Port of identity/tokens.ts: short-lived HS256 access JWT (sub = user, sid = session) with the
+ * short-lived HS256 access JWT (sub = user, sid = session) with the
  * same issuer and audience, and an opaque 256-bit refresh token of which only a SHA-256 is stored.
  */
 @Component

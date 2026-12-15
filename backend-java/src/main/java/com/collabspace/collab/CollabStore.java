@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Durable CRDT state (migration 0003), port of collaboration/store.ts. Every query filters by
+ * Durable CRDT state (migration 0003). Every query filters by
  * sheet_id + workspace_id. Authorization happens before any of these are called.
  */
 @Component

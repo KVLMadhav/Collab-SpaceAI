@@ -55,7 +55,7 @@ public class CollabSocket extends BinaryWebSocketHandler implements WebSocketCon
 
   @Override
   public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
-    // Origin is checked in beforeHandshake (absent Origin = not a browser, allowed like the TypeScript API).
+    // Origin is checked in beforeHandshake (absent Origin = not a browser, allowed).
     registry.addHandler(this, "/api/v1/collab/workspaces/{workspaceId}/sheets/{sheetId}").addInterceptors(this).setAllowedOriginPatterns("*");
   }
 

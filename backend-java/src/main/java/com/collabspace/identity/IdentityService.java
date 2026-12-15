@@ -12,7 +12,7 @@ import com.collabspace.audit.AuditService;
 import com.collabspace.common.ApiException;
 import com.collabspace.common.AppProperties;
 
-/** Port of identity/service.ts: signup, login, refresh rotation with reuse detection, logout. */
+/** signup, login, refresh rotation with reuse detection, logout. */
 @Service
 public class IdentityService {
   private final JdbcTemplate db;

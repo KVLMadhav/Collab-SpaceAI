@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 import com.collabspace.common.ApiException;
 
 /**
- * The single authorization entry point for anything inside a workspace (port of policy.ts).
+ * The single authorization entry point for anything inside a workspace.
  *
  * - Not a member, or the workspace does not exist: 404 with the same message, so a guessed
  *   workspace ID reveals nothing.

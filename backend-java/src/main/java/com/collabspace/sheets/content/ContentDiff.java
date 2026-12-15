@@ -9,7 +9,7 @@ import java.util.TreeSet;
 
 import com.fasterxml.jackson.databind.JsonNode;
 
-/** Comparison metadata between two versions of one sheet, keyed by stable item IDs (port of diffContent). */
+/** Comparison metadata between two versions of one sheet, keyed by stable item IDs . */
 public final class ContentDiff {
   private ContentDiff() {}
 

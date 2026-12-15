@@ -13,7 +13,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
- * Model output contracts (port of the model*Output Zod schemas in packages/shared/src/ai.ts). Every
+ * Model output contracts. Every
  * provider, fake or real, must return JSON matching these exactly: extra keys, missing keys, wrong
  * types or values past a limit are rejected, and the service turns that into 502 AI_BAD_OUTPUT.
  */

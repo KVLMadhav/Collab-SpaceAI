@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 
 /**
  * Text helpers shared by the fake provider, retrieval and the citation support check
- * (port of packages/shared/src/ai.ts). Deterministic, so the TypeScript and Java servers agree.
+ *. Deterministic.
  */
 public final class TextTools {
   private TextTools() {}

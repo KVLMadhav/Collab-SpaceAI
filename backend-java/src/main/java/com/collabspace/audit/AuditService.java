@@ -13,7 +13,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
- * Port of modules/audit/service.ts. Called inside the caller's transaction (JdbcTemplate joins the
+ * Called inside the caller's transaction (JdbcTemplate joins the
  * Spring-managed transaction), so the change and its audit event commit together or not at all.
  */
 @Service

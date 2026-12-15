@@ -15,7 +15,7 @@ import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
- * Port of auth-plugin.ts `requireAuth`. Any controller that calls {@link Auth#actor()} requires
+ * Session check. Any controller that calls {@link Auth#actor()} requires
  * a valid access cookie AND a live, unrevoked session row; otherwise 401 UNAUTHENTICATED.
  */
 @Component

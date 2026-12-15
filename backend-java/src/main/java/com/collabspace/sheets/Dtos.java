@@ -6,7 +6,7 @@ import java.util.UUID;
 import com.collabspace.sheets.content.ContentDiff;
 import com.fasterxml.jackson.databind.JsonNode;
 
-/** Response shapes, field for field the Zod DTOs in packages/shared/src/api.ts. */
+/** Response shapes, field for field the Zod DTOs in packages/shared/src/api.js. */
 public final class Dtos {
   private Dtos() {}
 

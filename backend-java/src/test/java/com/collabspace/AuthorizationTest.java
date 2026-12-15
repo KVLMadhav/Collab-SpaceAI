@@ -145,7 +145,7 @@ class AuthorizationTest extends IntegrationTest {
     String ws = UUID.randomUUID().toString();
     assertThat(anon.get("/api/v1/workspaces").code()).isEqualTo("UNAUTHENTICATED");
     assertThat(anon.get("/api/v1/workspaces/" + ws + "/sheets").status()).isEqualTo(401);
-    // Validation runs before authentication, as in the Fastify lifecycle.
+    // Validation runs before authentication.
     Api.Res bad = anon.get("/api/v1/workspaces/not-a-uuid");
     assertThat(bad.status()).isEqualTo(400);
     assertThat(bad.body().at("/error/details/0/path").asText()).isEqualTo("params/workspaceId");

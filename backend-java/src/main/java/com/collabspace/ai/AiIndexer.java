@@ -30,7 +30,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
- * Background indexer (port of apps/api/src/modules/ai/indexer.ts). Idempotent by design: a sheet is
+ * Background indexer. Idempotent by design: a sheet is
  * (re)indexed when the FINGERPRINT of what retrieval should see (head checksum, title, discussion
  * state, embedding model) differs from the stored one. Running it twice, on two instances, or after
  * a crash converges to the same index:
@@ -49,7 +49,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 public class AiIndexer {
   private static final Logger log = LoggerFactory.getLogger(AiIndexer.class);
 
-  /** The first placeholder is the embedding model. Identical to FINGERPRINT_SQL in indexer.ts. */
+  /** The first placeholder is the embedding model. */
   public static final String FINGERPRINT_SQL = """
       md5(concat_ws('|', sc.checksum, s.title, ?::text,
         (SELECT count(*)::text || ':' || count(t.resolved_at)::text || ':' ||

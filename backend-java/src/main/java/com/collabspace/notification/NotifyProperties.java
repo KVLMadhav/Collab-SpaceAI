@@ -3,7 +3,7 @@ package com.collabspace.notification;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
-/** Day 4 notification settings (same names and defaults as the TypeScript API's OUTBOX_* and NOTIFY_STREAM_* settings). */
+/** Day 4 notification settings (OUTBOX_* and NOTIFY_STREAM_*). */
 @ConfigurationProperties(prefix = "csa.notify")
 public record NotifyProperties(
     @DefaultValue("true") boolean outboxWorkerEnabled,

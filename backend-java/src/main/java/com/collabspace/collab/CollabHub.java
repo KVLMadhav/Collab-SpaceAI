@@ -52,13 +52,12 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.socket.WebSocketSession;
 
 /**
- * The collaboration hub of one API instance (port of CollabHub in collaboration/hub.ts): rooms,
+ * The collaboration hub of one API instance: rooms,
  * connections, the Redis relay between instances, expiring presence and permission rechecks.
  *
- * <p>Differences from the TypeScript hub, on purpose: rooms subscribe to one Redis pattern
- * ({@code <prefix>:sheet:*}) instead of one channel per loaded sheet (messages for sheets that are
- * not loaded here are ignored, exactly as the TypeScript hub ignores them once unsubscribed), and a
- * restore's flush waits for a running snapshot instead of skipping it.
+ * <p>Rooms subscribe to one Redis pattern ({@code <prefix>:sheet:*}) instead of one channel per
+ * loaded sheet (messages for sheets that are not loaded here are ignored), and a restore's flush
+ * waits for a running snapshot instead of skipping it.
  */
 @Component
 public class CollabHub implements ContentService.CollabHooks, MessageListener {

@@ -1,6 +1,8 @@
-# Architecture and flow diagrams (Day 7)
+# Architecture and flow diagrams
 
-Component names are the real modules and tables. Diagrams are Mermaid (GitHub renders them).
+The backend is one Java 21 / Spring Boot application (`backend-java`, packages under
+`com.collabspace`); the browser app is React + Vite in plain JavaScript (`apps/web`, `packages/shared`).
+Component names are the real classes, files and tables. Diagrams are Mermaid (GitHub renders them).
 
 ## 1. Components
 
@@ -8,35 +10,34 @@ Component names are the real modules and tables. Diagrams are Mermaid (GitHub re
 flowchart LR
   subgraph Browser
     SPA[React SPA<br/>apps/web]
-    YP[CollabProvider<br/>collab/provider.ts<br/>Y.Doc per open sheet]
+    YP[CollabProvider<br/>collab/provider.js<br/>Y.Doc per open sheet]
   end
   subgraph Edge[Edge: nginx locally / Google LB in deploy/gcp]
     NG[nginx<br/>static files + strict CSP<br/>proxies /api and WebSocket]
   end
-  subgraph API[apps/api: Fastify, one or more instances]
-    ID[identity<br/>auth-plugin, tokens]
-    WS[workspace<br/>policy.ts authorize]
-    SH[sheets<br/>content-service]
-    CH[collaboration<br/>hub.ts rooms]
+  subgraph API[backend-java: Spring Boot, one or more instances]
+    ID[identity<br/>ActorResolver, TokenService]
+    WS[workspace<br/>Policy.authorize]
+    SH[sheets<br/>ContentService]
+    CH[collab<br/>CollabHub rooms, Java Yjs]
     DI[discussion]
-    NO[notification<br/>outbox worker, SSE streams]
-    AI[ai<br/>indexer, retrieval, service]
-    HM[health + metrics]
+    NO[notification<br/>OutboxWorker, SSE streams]
+    AI[ai<br/>AiIndexer, Retrieval, AiService]
+    HM[health]
   end
   PG[(PostgreSQL 16)]
   RD[(Redis 7)]
   LLM[Model provider<br/>fake by default]
-  PR[Prometheus]
   SPA --> NG --> ID & WS & SH & DI & NO & AI
   YP <-- WebSocket /api/v1/collab/... --> NG <--> CH
   ID & WS & SH & CH & DI & NO & AI --> PG
   ID & CH & NO & AI --> RD
   AI -.opt-in.-> LLM
-  PR --> HM
 ```
 
-A separate process `src/worker.ts` (container `worker`) can run the outbox worker and indexer; overlapping
-workers are safe (SKIP LOCKED leases, idempotency keys, per-sheet advisory locks).
+Every API instance runs the outbox worker and the AI indexer in-process (`OUTBOX_WORKER_ENABLED`,
+`AI_INDEXER_ENABLED`); overlapping instances are safe (SKIP LOCKED leases, idempotency keys, per-sheet
+advisory locks). Flyway applies the SQL migrations in `src/main/resources/db/migration` at startup.
 
 ## 2. Data model (main tables)
 
@@ -80,9 +81,9 @@ sequenceDiagram
   A->>DB: INSERT sessions (refresh token HASH)
   A-->>B: Set-Cookie csa_access (JWT, 15 min) + csa_refresh (HttpOnly, Secure, SameSite=Strict)
   B->>A: GET /api/v1/workspaces/:id/sheets (cookie)
-  A->>A: auth-plugin: verify JWT, foreign Origin on unsafe method -> 403
+  A->>A: ActorResolver: verify JWT, foreign Origin on unsafe method -> 403
   A->>DB: session still active? (revoked -> 401)
-  A->>DB: policy.authorize(user, workspace, 'sheet.read') -> role or 404
+  A->>DB: Policy.authorize(user, workspace, sheet.read) -> role or 404
   A->>DB: query filtered by workspace_id
   A-->>B: 200 JSON
   B->>A: POST /api/v1/auth/refresh
@@ -94,14 +95,14 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
   participant A as Browser A (Y.Doc)
-  participant H as hub.ts Room (instance 1)
+  participant H as CollabHub Room (instance 1)
   participant DB as PostgreSQL
   participant R as Redis pub/sub
   participant H2 as Room (instance 2)
   participant B as Browser B
   A->>H: sync update (binary, size + rate limited)
   H->>H: role still allows edit? (canEdit, rechecked on membership events)
-  H->>H: Y.applyUpdate(room.doc)
+  H->>H: apply the update to the room's YDoc (Java Yjs)
   H-->>B: broadcast to local peers
   H->>R: relay to other instances
   R->>H2: update -> H2 peers
@@ -116,7 +117,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
   participant P as CollabProvider
-  participant H as hub.ts
+  participant H as CollabHub
   P->>P: socket lost: status "reconnecting", keep Y.Doc and edits
   P->>P: backoff with full jitter (0.5 s .. 15 s); "online" event retries at once
   P->>H: WebSocket upgrade (cookie) + hello {epoch}
@@ -133,8 +134,8 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
   participant U as Editor
-  participant C as content-service
-  participant H as hub.ts
+  participant C as ContentService
+  participant H as CollabHub
   participant DB as PostgreSQL
   participant O as Old offline client
   U->>C: POST .../revisions/:id/restore
@@ -150,7 +151,7 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-  participant API as discussion / workspace service
+  participant API as DiscussionService / WorkspaceService
   participant DB as PostgreSQL
   participant W as OutboxWorker
   participant R as Redis
@@ -171,7 +172,7 @@ sequenceDiagram
 flowchart LR
   C[sheet_contents + comment threads] --> F{fingerprint<br/>changed?<br/>ai_index_state}
   F -- no --> X[skip]
-  F -- yes --> L[per-sheet advisory lock] --> K[chunker.ts<br/>sections, rows, tasks, nodes] --> E[embedder<br/>fake or HTTP] --> T[one transaction:<br/>replace ai_chunks,<br/>update ai_index_state]
+  F -- yes --> L[per-sheet advisory lock] --> K[Chunker<br/>sections, rows, tasks, nodes] --> E[embedder<br/>fake or HTTP] --> T[one transaction:<br/>replace ai_chunks,<br/>update ai_index_state]
 ```
 
 ## 9. Retrieval and answer
@@ -179,7 +180,7 @@ flowchart LR
 ```mermaid
 sequenceDiagram
   participant U as Member
-  participant S as ai/service.ts
+  participant S as AiService
   participant DB as PostgreSQL
   participant M as Chat provider
   U->>S: POST /api/v1/workspaces/:id/ai/ask
@@ -200,7 +201,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
   participant U as Editor
-  participant S as ai/service.ts
+  participant S as AiService
   participant DB as PostgreSQL
   U->>S: POST .../ai/task-proposals {focus}
   S->>DB: INSERT ai_task_proposals (status proposed) - NO task is created

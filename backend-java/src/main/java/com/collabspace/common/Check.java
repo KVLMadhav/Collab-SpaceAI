@@ -12,7 +12,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 
 /**
- * Request validation with the same outcome as the TypeScript API's Zod schemas: every problem is
+ * Request validation that matches the web client's schemas: every problem is
  * collected and returned as 400 VALIDATION_ERROR with details [{path, message}], where path looks
  * like "body/email", "params/workspaceId" or "querystring/limit". Unknown body keys are ignored
  * (Zod's default object behaviour). Message wording is not byte-identical to Zod's.

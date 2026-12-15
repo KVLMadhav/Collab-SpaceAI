@@ -22,7 +22,7 @@ import com.collabspace.identity.Actor;
 import com.collabspace.identity.Auth;
 import com.fasterxml.jackson.databind.JsonNode;
 
-/** Port of the Day 1 routes in workspace/routes.ts. Every route requires a session (Actor parameter). */
+/** Day 1 workspace and membership routes. Every route requires a session (Actor parameter). */
 @RestController
 @RequestMapping("/api/v1")
 public class WorkspaceController {

@@ -15,7 +15,7 @@ import java.util.regex.Pattern;
 
 /**
  * Turns one sheet (head content + comment threads) into search chunks along meaningful boundaries
- * (port of apps/api/src/modules/ai/chunker.ts):
+ *:
  *
  * <pre>
  * | Sheet type | One chunk per                                              | item_id             |

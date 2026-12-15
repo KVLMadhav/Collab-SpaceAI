@@ -1,13 +1,13 @@
 // Day 5 browser check against the REAL stack: API (started by this script, with its in-process AI
 // indexer and the FAKE AI providers), Vite dev server, PostgreSQL and Redis.
 //
-// Usage (repo root, Vite dev server running, apps/api/.env loaded, nothing else on port 4000):
+// Usage (repo root, Vite dev server running, JWT_SECRET set, Java backend built (backend-java/target/*.jar), nothing else on port 4000):
 //   CHROME_PATH=/usr/bin/google-chrome node apps/web/e2e/day5.mjs
 //
 // The fake providers make the answers deterministic. This proves the UI flow, source links,
 // permissions and the confirmation step; it says nothing about a real model's answer quality.
 import { chromium } from 'playwright-core';
-import { spawn } from 'node:child_process';
+import { spawnApi } from './lib.mjs';
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -21,19 +21,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let api = null;
 async function startApi() {
-  api = spawn('node', ['--import', 'tsx', 'src/server.ts'], {
-    cwd: 'apps/api',
-    env: {
-      ...process.env,
-      LOG_LEVEL: 'warn',
-      RATE_LIMIT_MAX: '5000',
-      AI_CHAT_PROVIDER: 'fake',
-      AI_EMBEDDING_PROVIDER: 'fake',
-      AI_INDEXER_POLL_MS: '250',
-    },
-    stdio: ['ignore', 'inherit', 'inherit'],
-  });
-  for (let i = 0; i < 100; i++) {
+  api = spawnApi({ RATE_LIMIT_MAX: '5000', AI_CHAT_PROVIDER: 'fake', AI_EMBEDDING_PROVIDER: 'fake', AI_INDEXER_POLL_MS: '250' });
+  for (let i = 0; i < 600; i++) {
     try {
       if ((await fetch(`${API}/health/ready`)).ok) return;
     } catch {
@@ -118,7 +107,7 @@ try {
     text: 'Kickoff.\n\nAnn needs to send the pricing survey to the pilot agencies by 2027-01-20.',
     links: [],
   });
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < 600; i++) {
     const s = (await call(A, 'GET', `/workspaces/${ws}/ai/status`)).body;
     if (s.index.staleSheets === 0 && s.index.indexedSheets === 3) break;
     await sleep(100);

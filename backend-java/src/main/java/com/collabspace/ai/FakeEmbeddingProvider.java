@@ -9,7 +9,7 @@ import java.util.List;
 /**
  * Deterministic "hashing trick" embedding for tests and local development: each content word (and
  * each pair of neighbouring words) adds ±1 to a bucket chosen by its SHA-256. Captures word
- * overlap, NOT meaning. Unit length, so dot product = cosine. Same buckets as the TypeScript one.
+ * overlap, NOT meaning. Unit length, so dot product = cosine. Same buckets every run.
  */
 public final class FakeEmbeddingProvider implements EmbeddingProvider {
   private final int dim;

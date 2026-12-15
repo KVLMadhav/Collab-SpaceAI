@@ -1,13 +1,13 @@
 // Day 4 browser check against the REAL stack: API (started by this script, with its in-process
 // outbox worker), Vite dev server, PostgreSQL and Redis. Two users in two isolated browser contexts.
 //
-// Usage (repo root, Vite dev server running, apps/api/.env loaded, nothing else on port 4000):
+// Usage (repo root, Vite dev server running, JWT_SECRET set, Java backend built (backend-java/target/*.jar), nothing else on port 4000):
 //   CHROME_PATH=/usr/bin/google-chrome node apps/web/e2e/day4.mjs
 //
 // Each step asserts what the OTHER browser shows (live, without a reload unless stated) and, where it
 // matters, what the server stored. Screenshots are for humans only.
 import { chromium } from 'playwright-core';
-import { spawn } from 'node:child_process';
+import { spawnApi } from './lib.mjs';
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -21,13 +21,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let api = null;
 async function startApi() {
-  api = spawn('node', ['--import', 'tsx', 'src/server.ts'], {
-    cwd: 'apps/api',
-    // Both browsers share 127.0.0.1, so the per-IP limit is raised for the harness only.
-    env: { ...process.env, LOG_LEVEL: 'warn', RATE_LIMIT_MAX: '5000', OUTBOX_POLL_MS: '250' },
-    stdio: ['ignore', 'inherit', 'inherit'],
-  });
-  for (let i = 0; i < 100; i++) {
+  // Both browsers share 127.0.0.1, so the per-IP limit is raised for the harness only.
+  api = spawnApi({ RATE_LIMIT_MAX: '5000', OUTBOX_POLL_MS: '250' });
+  for (let i = 0; i < 600; i++) {
     try {
       if ((await fetch(`${API}/health/ready`)).ok) return;
     } catch {
@@ -81,7 +77,7 @@ const call = (page, method, path, body) =>
   );
 const unread = async (page) => Number(await page.locator('.bell > button').getAttribute('data-unread'));
 async function waitUnread(page, pred, label) {
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < 600; i++) {
     if (pred(await unread(page))) return unread(page);
     await sleep(100);
   }

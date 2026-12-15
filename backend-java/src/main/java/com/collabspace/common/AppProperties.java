@@ -9,7 +9,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 /**
- * Validated at startup, like apps/api/src/config.ts: the process refuses to start with a missing
+ * Validated at startup: the process refuses to start with a missing
  * or weak secret instead of failing later.
  */
 @Validated

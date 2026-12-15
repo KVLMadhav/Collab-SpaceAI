@@ -12,7 +12,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 
 /**
  * Prompt and structured-output schema used by real providers. Evidence is fenced and declared
- * untrusted. Text is identical to apps/api/src/modules/ai/chat.ts.
+ * untrusted.
  */
 public final class Prompts {
   private Prompts() {}

@@ -12,7 +12,7 @@ import com.collabspace.common.ApiException;
 import com.collabspace.common.Times;
 import com.collabspace.sheets.content.SheetType;
 
-/** Port of sheets/rows.ts. Every lookup is scoped by workspace: a sheet ID from another workspace is "not found". */
+/** Every lookup is scoped by workspace: a sheet ID from another workspace is "not found". */
 @Component
 public class SheetRows {
   static final String COLUMNS = """

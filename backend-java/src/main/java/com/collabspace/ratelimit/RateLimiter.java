@@ -7,8 +7,7 @@ import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
 
 /**
- * Fixed-window counter in Redis, shared by every API instance (port of hitRateLimit in
- * apps/api/src/lib/redis.ts: INCR + EXPIRE NX + TTL). Done in one Lua script so it is atomic.
+ * Fixed-window counter in Redis, shared by every API instance . Done in one Lua script so it is atomic.
  */
 @Component
 public class RateLimiter {

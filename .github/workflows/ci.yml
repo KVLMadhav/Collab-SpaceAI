@@ -14,17 +14,13 @@ concurrency:
 
 env:
   # Test-only values. Real secrets are never needed: the AI uses the fake providers.
-  DATABASE_URL: postgres://collab:collab_local_dev@localhost:5432/collab_space
-  TEST_DATABASE_URL: postgres://collab:collab_local_dev@localhost:5432/collab_space_test
-  REDIS_URL: redis://localhost:6379
-  TEST_REDIS_URL: redis://localhost:6379/15
   AI_CHAT_PROVIDER: fake
   AI_EMBEDDING_PROVIDER: fake
   AI_REAL_CALLS_ENABLED: 'false'
 
 jobs:
   static:
-    name: Format, lint, type check
+    name: Format and lint (JavaScript)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -35,54 +31,55 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
       - run: pnpm lint
-      - run: pnpm typecheck
 
   test:
-    name: Unit and integration tests, build
+    name: Web and shared tests, build
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    services:
-      postgres:
-        image: postgres:16
-        env: { POSTGRES_USER: collab, POSTGRES_PASSWORD: collab_local_dev, POSTGRES_DB: collab_space }
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd "pg_isready -U collab" --health-interval 5s --health-timeout 5s --health-retries 10
-      redis:
-        image: redis:7
-        ports: ['6379:6379']
-        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
-      - name: Create the test database
-        run: PGPASSWORD=collab_local_dev psql -h localhost -U collab -d collab_space -c "CREATE DATABASE collab_space_test"
-      - name: 'Migrate twice (the second run must be a no-op)'
-        run: |
-          export JWT_SECRET="$(openssl rand -hex 32)"
-          pnpm db:migrate
-          pnpm db:migrate | tee /tmp/second.txt
-          grep -q "database is up to date" /tmp/second.txt
-      - name: Tests (shared, web, api against PostgreSQL and Redis)
-        run: JWT_SECRET="$(openssl rand -hex 32)" pnpm test
+      - run: pnpm test
       - run: pnpm build
-      - name: AI evaluation set (fake providers)
-        run: JWT_SECRET="$(openssl rand -hex 32)" pnpm eval:ai
+
+  java:
+    name: Java backend tests and AI evaluation
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend-java
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21', cache: maven }
+      # Tests start their own PostgreSQL 16 and Redis 7 with Testcontainers (Docker is on the runner).
+      # The AI evaluation set (fake providers) runs as part of the suite and writes its results here.
+      - run: mvn -B -ntp verify
+        env:
+          AI_EVAL_OUT: target/day5-results-fake.json
       - name: Upload evaluation results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ai-eval-results
-          path: apps/api/eval/day5-results-fake.json
+          path: backend-java/target/day5-results-fake.json
+          if-no-files-found: ignore
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: java-test-reports
+          path: backend-java/target/surefire-reports
           if-no-files-found: ignore
 
   browser:
-    name: Browser workflows (two users, accessibility)
+    name: Browser workflows against the Java backend
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:16
@@ -95,28 +92,34 @@ jobs:
         ports: ['6379:6379']
         options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
-      NODE_ENV: development
       CHROME_PATH: /usr/bin/google-chrome
       E2E_ARTIFACTS: ${{ github.workspace }}/e2e-artifacts
       WEB_ORIGIN: http://localhost:5173
       COOKIE_SECURE: 'false'
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21', cache: maven }
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
-      - name: Start the web dev server and migrate
+      - name: Build the Java backend (each script starts it from the jar)
+        working-directory: backend-java
+        run: mvn -B -ntp -q -DskipTests package
+      - name: Start the web dev server
         run: |
           echo "JWT_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
-          export JWT_SECRET="$(openssl rand -hex 32)"
-          pnpm db:migrate
           nohup pnpm dev:web > web.log 2>&1 &
           for i in $(seq 1 60); do curl -sf http://localhost:5173 > /dev/null && break; sleep 1; done
       - name: Day 6 main two-user workflow with axe-core checks
         run: A11Y_REPORT=e2e-artifacts/a11y.json pnpm test:e2e:day6
       - name: Day 5 assistant workflow
         run: pnpm test:e2e:day5
+      - name: Day 3 two-browser real-time editing
+        run: pnpm test:e2e:day3
+      - name: Day 4 comments, mentions and live notifications
+        run: pnpm test:e2e:day4
       - name: Upload failure evidence (traces, screenshots, console and network logs)
         if: failure()
         uses: actions/upload-artifact@v4
@@ -137,12 +140,14 @@ jobs:
       - name: Build and start the stack, wait for health checks
         run: |
           export JWT_SECRET="$(openssl rand -hex 32)"
-          docker compose --profile app up -d --build --wait --wait-timeout 180
+          docker compose --profile app up -d --build --wait --wait-timeout 240
           curl -sf http://localhost:8080/healthz
-          # Day 7: the app shell carries the strict Content-Security-Policy and framing protection.
+          # The app shell carries the strict Content-Security-Policy and framing protection.
           curl -sfI http://localhost:8080/ | grep -i "content-security-policy: default-src 'self'; script-src 'self'"
           curl -sfI http://localhost:8080/ | grep -i "x-frame-options: DENY"
-          docker compose --profile app exec -T api node -e "fetch('http://127.0.0.1:4000/health/ready').then(async r=>{console.log(await r.text());process.exit(r.ok?0:1)})"
+          # The Java API is ready (database + Redis) and answers through nginx.
+          docker compose --profile app exec -T api curl -sf http://127.0.0.1:4000/health/ready
+          curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8080/api/v1/auth/me | grep -q 401
       - name: Logs on failure
         if: failure()
         run: docker compose --profile app logs --no-color --tail 200
@@ -150,16 +155,12 @@ jobs:
         if: always()
         run: docker compose --profile app down -v
 
-  ops:
-    name: Alert rules and deployment config
+  deploy-config:
+    name: Deployment config
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Prometheus rules (syntax + unit tests)
-        run: |
-          docker run --rm -v "$PWD/deploy/observability:/o" --entrypoint promtool prom/prometheus:v3.5.0 check rules /o/alerts.yml
-          docker run --rm -v "$PWD/deploy/observability:/o" --entrypoint promtool prom/prometheus:v3.5.0 test rules /o/alerts.test.yml
       - uses: hashicorp/setup-terraform@v3
       - name: Terraform format and validate (no cloud credentials, nothing applied)
         working-directory: deploy/gcp
@@ -167,24 +168,3 @@ jobs:
           terraform fmt -check -diff
           terraform init -backend=false -input=false
           terraform validate
-
-  java:
-    name: Java backend (Day 1 to Day 5 port)
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: backend-java
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: '21', cache: maven }
-      # Tests start their own PostgreSQL 16 and Redis 7 with Testcontainers (Docker is on the runner).
-      - run: mvn -B -ntp verify
-      - name: Upload test reports
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: java-test-reports
-          path: backend-java/target/surefire-reports
-          if-no-files-found: ignore

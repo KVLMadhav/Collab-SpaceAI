@@ -118,14 +118,6 @@
       <resource>
         <directory>src/main/resources</directory>
       </resource>
-      <!-- Single source of truth: the TypeScript API's SQL migrations are packaged as-is for Flyway. -->
-      <resource>
-        <directory>${project.basedir}/../apps/api/src/db/migrations</directory>
-        <targetPath>db/migration</targetPath>
-        <includes>
-          <include>*.sql</include>
-        </includes>
-      </resource>
     </resources>
     <plugins>
       <plugin>

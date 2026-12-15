@@ -19,7 +19,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 /**
- * Permission-filtered hybrid retrieval (port of apps/api/src/modules/ai/retrieval.ts).
+ * Permission-filtered hybrid retrieval.
  *
  * <p>Every candidate query has the authorization in its WHERE clause, evaluated at query time: the
  * chunk's workspace is the requested workspace, the requesting user (from the verified session,

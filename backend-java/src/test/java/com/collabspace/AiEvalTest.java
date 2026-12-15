@@ -31,10 +31,10 @@ import com.collabspace.support.Api;
 import com.fasterxml.jackson.databind.JsonNode;
 
 /**
- * Day 5 evaluation, a port of apps/api/test/ai-eval.test.ts (EVAL_CASES, fixture day5-fixture-v1).
+ * Day 5 evaluation (EVAL_CASES, fixture day5-fixture-v1).
  * Provider: FAKE (deterministic hashing embeddings and the extractive fake model). The numbers measure
  * this pipeline with these fakes only; live-provider runs are separate and were not run here. Set
- * AI_EVAL_OUT=file to write the result JSON. Metric definitions are the same as in the TypeScript test.
+ * AI_EVAL_OUT=file to write the result JSON.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class AiEvalTest extends AiFixtures {

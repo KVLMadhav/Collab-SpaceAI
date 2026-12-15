@@ -3,7 +3,7 @@ package com.collabspace.collab;
 import com.collabspace.collab.yjs.Transaction;
 import com.collabspace.collab.yjs.YType;
 
-/** Port of packages/shared/src/collab/text.ts. */
+/** */
 public final class TextSplice {
   private TextSplice() {}
 

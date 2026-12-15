@@ -1,24 +1,28 @@
 import js from '@eslint/js';
-import tseslint from 'typescript-eslint';
 import globals from 'globals';
 import reactHooks from 'eslint-plugin-react-hooks';
 
-export default tseslint.config(
-  { ignores: ['**/node_modules/**', '**/dist/**', '**/coverage/**'] },
+export default [
+  { ignores: ['**/node_modules/**', '**/dist/**', '**/coverage/**', 'backend-java/target/**'] },
   js.configs.recommended,
-  ...tseslint.configs.recommended,
   {
-    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+    files: ['**/*.{js,mjs,jsx}'],
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+      globals: { ...globals.node, ...globals.browser },
+      parserOptions: { ecmaFeatures: { jsx: true } },
+    },
     rules: {
       'no-console': ['warn', { allow: ['error'] }],
-      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
+      'no-unused-vars': ['error', { argsIgnorePattern: '^_', caughtErrors: 'none' }],
     },
   },
   {
-    files: ['apps/web/**/*.{ts,tsx}'],
+    files: ['apps/web/**/*.{js,jsx}'],
     plugins: { 'react-hooks': reactHooks },
     rules: { 'react-hooks/rules-of-hooks': 'error', 'react-hooks/exhaustive-deps': 'warn' },
   },
   // CLI scripts report progress on stdout.
-  { files: ['apps/api/src/db/migrate-cli.ts', 'apps/web/e2e/**', 'apps/api/scripts/**'], rules: { 'no-console': 'off' } },
-);
+  { files: ['apps/web/e2e/**', 'apps/web/scripts/**', 'scripts/**', 'backend-java/src/test/node/**'], rules: { 'no-console': 'off' } },
+];

@@ -6,7 +6,7 @@ import java.util.Base64;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-/** Opaque pagination cursors, encoded exactly like apps/api/src/lib/pagination.ts (base64url JSON). */
+/** Opaque pagination cursors (base64url JSON). */
 public final class Cursors {
   private static final ObjectMapper MAPPER = new ObjectMapper();
 

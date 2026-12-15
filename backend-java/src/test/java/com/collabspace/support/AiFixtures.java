@@ -12,7 +12,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 /**
- * Day 5 AI fixture, a port of apps/api/test/ai-fixtures.ts (fixture day5-fixture-v1): one workspace
+ * Day 5 AI fixture (fixture day5-fixture-v1): one workspace
  * with every sheet type, comments, a conflicting note, an instruction-injection paragraph,
  * unresolved decisions and action items. Item ids are fixed so the evaluation set can name the
  * expected source of every question.
@@ -170,7 +170,7 @@ public abstract class AiFixtures extends IntegrationTest {
 
     ok(save(owner, ws, arch, obj("schemaVersion", 2,
         "nodes", List.of(
-            obj("id", ID.NODE_API, "type", "rectangle", "label", "Fastify API server", "x", 0, "y", 0, "width", 160, "height", 60),
+            obj("id", ID.NODE_API, "type", "rectangle", "label", "Spring Boot API server", "x", 0, "y", 0, "width", 160, "height", 60),
             obj("id", ID.NODE_DB, "type", "rectangle", "label", "PostgreSQL database", "x", 300, "y", 0, "width", 160, "height", 60),
             obj("id", ID.NODE_QUEUE, "type", "ellipse", "label", "Redis pub/sub", "x", 0, "y", 200, "width", 160, "height", 60)),
         "edges", List.of(obj("id", ID.EDGE_1, "type", "arrow", "from", ID.NODE_API, "to", ID.NODE_DB, "label", "stores revisions")))));
@@ -222,7 +222,7 @@ public abstract class AiFixtures extends IntegrationTest {
       new EvalCase("table-cost", "table", "viewer", "What is the monthly cost of Hetzner hosting?", List.of("vendors:" + ID.ROW_HOSTING), false),
       new EvalCase("table-blocked", "table", "viewer", "Which vendor is blocked?", List.of("vendors:" + ID.ROW_SEARCH), false),
       new EvalCase("task-due", "task board", "viewer", "When is the security questionnaire due?", List.of("board:" + ID.TASK_SECURITY), false),
-      new EvalCase("diagram", "diagram", "viewer", "Where does the Fastify API store revisions?",
+      new EvalCase("diagram", "diagram", "viewer", "Where does the Spring Boot API store revisions?",
           List.of("arch:" + ID.NODE_API, "arch:" + ID.NODE_DB), false),
       new EvalCase("note-venue", "note", "viewer", "Why might the launch city move to Porto?", List.of("notes:*"), false),
       new EvalCase("comment", "comment thread", "viewer", "Does anyone think we need a bigger budget for paid ads?", List.of("plan:thread"), false),

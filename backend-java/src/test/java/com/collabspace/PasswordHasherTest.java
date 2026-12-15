@@ -9,12 +9,12 @@ import com.collabspace.identity.PasswordHasher;
 class PasswordHasherTest {
   private final PasswordHasher hasher = new PasswordHasher();
 
-  /** Produced by the TypeScript API's library: @node-rs/argon2 hash(pw, {memoryCost: 19456, timeCost: 2, parallelism: 1}). */
+  /** Produced by another Argon2id library (@node-rs/argon2): hash(pw, {memoryCost: 19456, timeCost: 2, parallelism: 1}). */
   private static final String NODE_HASH =
       "$argon2id$v=19$m=19456,t=2,p=1$S7TkhyAxH952TX42gYW0cQ$RiP4+j/xAlJCGW2f5auXKUZPzvf1O6pL/zw9WWohOSo";
 
   @Test
-  void verifiesAHashWrittenByTheTypeScriptBackend() {
+  void verifiesAHashWrittenByAnotherArgon2Library() {
     assertThat(hasher.verify(NODE_HASH, "correct horse battery staple")).isTrue();
     assertThat(hasher.verify(NODE_HASH, "correct horse battery stapler")).isFalse();
   }

@@ -20,7 +20,7 @@ import com.collabspace.workspace.Role;
 import com.fasterxml.jackson.databind.JsonNode;
 
 /**
- * Port of sheets/service.ts (sheet catalog).
+ * Sheet catalog.
  *
  * Ordering strategy: every sheet in a workspace (active or archived) owns a unique integer
  * position, enforced by a database constraint. New sheets go to max+1. A move re-assigns the set

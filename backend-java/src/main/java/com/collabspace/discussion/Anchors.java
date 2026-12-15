@@ -10,7 +10,7 @@ import com.collabspace.sheets.content.SheetType;
 import com.fasterxml.jackson.databind.JsonNode;
 
 /**
- * Port of the anchor helpers in packages/shared/src/discussion.ts. An anchor points a comment
+ * Anchor helpers (the browser has the same rules in packages/shared/src/discussion.js). An anchor points a comment
  * thread at the whole sheet or at one item of it (a block, a table cell, a task, a diagram shape or
  * connector). The server describes the anchor itself, so the quote is never taken from the client.
  */
@@ -175,6 +175,6 @@ public final class Anchors {
     return null;
   }
 
-  /** Kinds in the order the TypeScript discriminated union lists them. */
+  /** Kinds in the order the client lists them. */
   public static final List<String> KINDS = List.of("sheet", "block", "cell", "task", "node", "edge");
 }

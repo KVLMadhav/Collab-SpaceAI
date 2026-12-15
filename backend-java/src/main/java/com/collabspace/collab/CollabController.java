@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Presence and checkpoints (collaboration/routes.ts). The WebSocket itself is {@link CollabSocket}. */
+/** Presence and checkpoints (REST part of Day 3). The WebSocket itself is {@link CollabSocket}. */
 @RestController
 @RequestMapping("/api/v1")
 public class CollabController {

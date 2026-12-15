@@ -3,7 +3,7 @@ package com.collabspace.collab;
 import com.collabspace.collab.yjs.Lib0Encoder;
 import java.nio.charset.StandardCharsets;
 
-/** Wire protocol shared with the web client (packages/shared/src/collab/protocol.ts). */
+/** Wire protocol shared with the web client (packages/shared/src/collab/protocol.js). */
 public final class Protocol {
   private Protocol() {}
 
@@ -21,7 +21,7 @@ public final class Protocol {
   public static final int SYNC_STEP2 = 1;
   public static final int SYNC_UPDATE = 2;
 
-  /** Close codes (CLOSE in protocol.ts). */
+  /** Close codes (CLOSE in packages/shared/src/collab/protocol.js). */
   public static final int UNAUTHENTICATED = 4401;
   public static final int ACCESS_REVOKED = 4403;
   public static final int NOT_FOUND = 4404;

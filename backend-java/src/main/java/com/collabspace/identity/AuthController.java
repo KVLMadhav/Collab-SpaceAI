@@ -20,7 +20,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-/** Port of identity/routes.ts. Same paths, bodies, cookies and status codes. */
+/** Same paths, bodies, cookies and status codes. */
 @RestController
 @RequestMapping("/api/v1/auth")
 public class AuthController {

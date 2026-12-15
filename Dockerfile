@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # Images for the Collab Space AI stack. Targets:
-#   api  - HTTP + WebSocket server; the same image runs the worker and the migrations (different command)
+#   api  - the Java (Spring Boot) HTTP + WebSocket server; it applies database migrations at startup and
+#          runs the notification outbox worker and the AI indexer in the same process
 #   web  - the built React app served by nginx, which also proxies /api (and the WebSocket) to the API
 # No secrets are baked in: all configuration comes from the environment at run time.
 
@@ -10,7 +11,6 @@ RUN corepack enable
 WORKDIR /app
 # Manifests first so the dependency layer is cached until a manifest or the lockfile changes.
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
-COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY packages/shared/package.json packages/shared/
 # Optional build secret "extra_ca": a CA bundle for networks that intercept TLS (corporate proxies).
@@ -21,29 +21,42 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     pnpm install --frozen-lockfile
 
 FROM deps AS source
-COPY tsconfig.base.json ./
 COPY packages/shared packages/shared
-COPY apps/api apps/api
 COPY apps/web apps/web
 
 FROM source AS web-build
 RUN pnpm --filter @collab/web build
 
-FROM node:22-bookworm-slim AS api
-ENV NODE_ENV=production HOST=0.0.0.0 PORT=4000
+FROM maven:3.9-eclipse-temurin-21 AS api-build
+WORKDIR /build
+COPY backend-java/pom.xml ./
+COPY backend-java/src src
+# The optional "extra_ca" secret is added to a copy of the JDK trust store for this step only (networks that
+# intercept TLS); it is never stored in a layer. The Maven repository is a build cache, not a layer.
+RUN --mount=type=secret,id=extra_ca,required=false \
+    --mount=type=cache,id=maven-repo,target=/root/.m2/repository \
+    if [ -s /run/secrets/extra_ca ]; then \
+      cp "$JAVA_HOME/lib/security/cacerts" /tmp/cacerts && \
+      keytool -importcert -noprompt -alias extra-ca -file /run/secrets/extra_ca -keystore /tmp/cacerts -storepass changeit && \
+      export MAVEN_OPTS="-Djavax.net.ssl.trustStore=/tmp/cacerts"; \
+    fi; \
+    mvn -B -ntp -q -DskipTests package && cp target/collab-space-api-java-*.jar /build/app.jar
+
+FROM eclipse-temurin:21-jre AS api
+# curl is used only by the health check below.
+RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 10001 --home /app app
 WORKDIR /app
-COPY --from=source --chown=node:node /app /app
-# Never ship a local .env into the image (it is also in .dockerignore).
-RUN rm -f apps/api/.env
-USER node
-WORKDIR /app/apps/api
+COPY --from=api-build --chown=app:app /build/app.jar app.jar
+USER app
+ENV HOST=0.0.0.0 PORT=4000 SERVER_SHUTDOWN=graceful
 EXPOSE 4000
 # Readiness (database + Redis) is what the orchestrator should wait on.
-HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=5 \
-  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||4000)+'/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
-# SIGTERM -> server.ts closes HTTP/WebSocket connections, the pool and Redis, then exits.
+HEALTHCHECK --interval=10s --timeout=3s --start-period=40s --retries=5 \
+  CMD curl -sf "http://127.0.0.1:${PORT}/health/ready" > /dev/null || exit 1
+# SIGTERM -> Spring finishes in-flight requests, then closes WebSocket rooms, the pool and Redis.
 STOPSIGNAL SIGTERM
-CMD ["node", "--import", "tsx", "src/server.ts"]
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app/app.jar"]
 
 FROM nginx:1.27-alpine AS web
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf

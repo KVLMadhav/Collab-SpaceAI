@@ -1,14 +1,14 @@
 // Day 3 two-browser check against the REAL stack: API (started and restarted by this script),
 // Vite dev server, PostgreSQL and Redis. Two different users in two isolated browser contexts.
 //
-// Usage (from the repo root, with the Vite dev server running and apps/api/.env loaded):
+// Usage (from the repo root, with the Vite dev server running and JWT_SECRET set, Java backend built (backend-java/target/*.jar)):
 //   CHROME_PATH=/usr/bin/google-chrome node apps/web/e2e/day3.mjs
 //
 // Every step asserts convergence from BOTH clients (the content each one materialized from its own
 // Yjs document) AND from the server's stored snapshot (GET .../content, read from PostgreSQL).
 // Screenshots are written for humans only; they are not the proof.
 import { chromium } from 'playwright-core';
-import { spawn } from 'node:child_process';
+import { spawnApi } from './lib.mjs';
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 
@@ -33,18 +33,12 @@ function sortKeys(v) {
 // ------------------------------------------------------------------------------------- API process
 let api = null;
 async function startApi() {
-  api = spawn('node', ['--import', 'tsx', 'src/server.ts'], {
-    cwd: 'apps/api',
-    env: {
-      ...process.env,
-      LOG_LEVEL: 'warn',
-      // Both browsers and the test's own polling share 127.0.0.1, so the per-IP limit (600/min)
-      // would be hit by the test harness itself; real users come from different addresses.
-      RATE_LIMIT_MAX: '5000',
-    },
-    stdio: ['ignore', 'inherit', 'inherit'],
+  api = spawnApi({
+    // Both browsers and the test's own polling share 127.0.0.1, so the per-IP limit (600/min)
+    // would be hit by the test harness itself; real users come from different addresses.
+    RATE_LIMIT_MAX: '5000',
   });
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < 600; i++) {
     try {
       if ((await fetch(`${API}/health/ready`)).ok) return;
     } catch {

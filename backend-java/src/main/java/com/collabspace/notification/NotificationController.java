@@ -23,7 +23,7 @@ import com.collabspace.identity.Auth;
 import com.fasterxml.jackson.databind.JsonNode;
 
 /**
- * Port of apps/api/src/modules/notification/routes.ts. Every route acts on the CALLER's
+ * Every route acts on the CALLER's
  * notifications; no route accepts a user id.
  */
 @RestController

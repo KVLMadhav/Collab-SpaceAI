@@ -4,7 +4,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
- * Day 5 assistant settings (same names and defaults as the TypeScript API's AI_* settings). The
+ * Day 5 assistant settings. The
  * defaults never call a paid service: fake chat and embedding providers, and real calls switched off.
  */
 @ConfigurationProperties(prefix = "csa.ai")

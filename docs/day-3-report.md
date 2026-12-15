@@ -1,5 +1,11 @@
 # Day 3 report: Real-time editing, presence and recovery
 
+> **Stack note (2026-12-15).** This report was written for the first version of the project, whose backend
+> was a TypeScript Node API (`apps/api`) and whose web app was written in TypeScript. Both were replaced: the
+> backend is now Java (`backend-java`) and the web app is plain JavaScript. File names, commands, test names and
+> counts below refer to the old code, and the PASS results were measured on it. Current results:
+> [`final-verification-report.md`](final-verification-report.md).
+
 Date: 2026-12-08. Environment: Linux container (4-core Intel Xeon 2.30 GHz, 15.7 GiB RAM), Node 22.23.5, pnpm 10.28.0,
 **real** PostgreSQL 16 and **real** Redis 7 running locally, headless Google Chrome for browser checks.
 Docker daemon was not available, so `docker compose` was not run.

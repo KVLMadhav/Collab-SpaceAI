@@ -22,7 +22,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * Port of packages/shared/src/collab/doc.ts: sheet content <-> Yjs document.
+ * sheet content <-> Yjs document.
  *
  * <pre>
  *   meta            Y.Map   schemaVersion, plus top-level values (TABLE: sort)
@@ -410,7 +410,7 @@ public final class CollabDoc {
             JsonNode raw = e.flat.get("options");
             List<JsonNode> kept = new ArrayList<>();
             if (raw != null && raw.isArray()) {
-              // Same as the TS filter-then-map: duplicates across columns are dropped, not within one.
+              // Filter first, then map: duplicates across columns are dropped, not within one.
               for (JsonNode o : raw) {
                 JsonNode oid = o.get("id");
                 JsonNode label = o.get("label");
@@ -739,7 +739,7 @@ public final class CollabDoc {
       Integer anchorPos = anchor != null ? fixedIndex.get(anchor) : Integer.valueOf(-1);
       String lo = anchorPos != null && anchorPos >= 0 ? fixedKeys.get(anchorPos) : null;
       String hi = null;
-      // An anchor missing from the fixed items leaves both bounds open, as in the TS port.
+      // An anchor missing from the fixed items leaves both bounds open.
       for (int k = anchorPos == null ? fixedKeys.size() : anchorPos + 1; k < fixedKeys.size(); k++) {
         if (lo == null || fixedKeys.get(k).compareTo(lo) > 0) {
           hi = fixedKeys.get(k);

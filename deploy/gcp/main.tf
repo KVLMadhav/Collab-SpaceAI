@@ -4,8 +4,9 @@
 #                        ├── /api/*  -> Cloud Run "csa-api"  (HTTP + WebSocket, session affinity)
 #                        └── /*      -> Cloud Run "csa-web"  (nginx serving the built SPA)
 #   csa-api ──Direct VPC egress──> Cloud SQL PostgreSQL 16 (private IP)  +  Memorystore Redis 7
-#   Secrets (JWT, database URL, metrics token, optional model key) come from Secret Manager.
-#   Migrations run as the Cloud Run job "csa-migrate" before a new API revision takes traffic.
+#   csa-api is the Java (Spring Boot) backend. Secrets (JWT, database password, Redis URL, optional model key)
+#   come from Secret Manager. Flyway applies migrations when the API starts (a PostgreSQL lock keeps two
+#   instances from migrating at once).
 
 locals {
   labels   = { app = "collab-space-ai" }
@@ -143,17 +144,11 @@ resource "random_password" "jwt" {
   special = false
 }
 
-resource "random_password" "metrics" {
-  length  = 32
-  special = false
-}
-
 locals {
   secrets = {
-    "csa-jwt-secret"    = random_password.jwt.result
-    "csa-database-url"  = "postgres://${google_sql_user.app.name}:${random_password.db.result}@${google_sql_database_instance.pg.private_ip_address}:5432/${google_sql_database.app.name}?sslmode=no-verify"
-    "csa-redis-url"     = "redis://${google_redis_instance.cache.host}:${google_redis_instance.cache.port}"
-    "csa-metrics-token" = random_password.metrics.result
+    "csa-jwt-secret"        = random_password.jwt.result
+    "csa-database-password" = random_password.db.result
+    "csa-redis-url"         = "redis://${google_redis_instance.cache.host}:${google_redis_instance.cache.port}"
   }
 }
 
@@ -195,14 +190,18 @@ resource "google_secret_manager_secret_iam_member" "anthropic" {
 # ----------------------------------------------------------------------------- Cloud Run
 locals {
   api_env = {
-    NODE_ENV      = "production"
     HOST          = "0.0.0.0"
     WEB_ORIGIN    = "https://${var.domain}"
     COOKIE_SECURE = "true"
-    LOG_LEVEL     = "info"
-    # Requests arrive through Google's front ends. VERIFY ON FIRST DEPLOY (see docs/deployment.md): if the
-    # API logs every request with the same client address, these ranges are wrong and rate limits are shared.
-    TRUST_PROXY = "linklocal,35.191.0.0/16,130.211.0.0/22"
+    # TLS to Cloud SQL without certificate verification (private IP inside the VPC).
+    JDBC_DATABASE_URL = "jdbc:postgresql://${google_sql_database_instance.pg.private_ip_address}:5432/${google_sql_database.app.name}?sslmode=require"
+    DATABASE_USER     = google_sql_user.app.name
+    # Requests arrive through Google's front ends. Spring reads X-Forwarded-For only from these peers.
+    # VERIFY ON FIRST DEPLOY (see docs/deployment.md): if the API sees every request from the same client
+    # address, these ranges are wrong and rate limits are shared.
+    SERVER_FORWARD_HEADERS_STRATEGY         = "native"
+    SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES = "169\\.254\\.\\d{1,3}\\.\\d{1,3}|35\\.191\\.\\d{1,3}\\.\\d{1,3}|130\\.211\\.[0-3]\\.\\d{1,3}"
+    SERVER_SHUTDOWN                         = "graceful"
     # The outbox worker and the indexer run in every API instance (safe: SKIP LOCKED leases, idempotency keys,
     # per-sheet advisory locks). That is why CPU stays allocated and min instances is at least 1.
     OUTBOX_WORKER_ENABLED  = "true"
@@ -211,14 +210,12 @@ locals {
     AI_REAL_CALLS_ENABLED  = local.use_ai ? "true" : "false"
     AI_EMBEDDING_PROVIDER  = "fake"
     COLLAB_MAX_CONNECTIONS = "1000"
-    API_DOCS_ENABLED       = "false"
   }
   api_secrets = merge(
     {
-      JWT_SECRET    = "csa-jwt-secret"
-      DATABASE_URL  = "csa-database-url"
-      REDIS_URL     = "csa-redis-url"
-      METRICS_TOKEN = "csa-metrics-token"
+      JWT_SECRET        = "csa-jwt-secret"
+      DATABASE_PASSWORD = "csa-database-password"
+      REDIS_URL         = "csa-redis-url"
     },
     local.use_ai ? { ANTHROPIC_API_KEY = var.anthropic_api_key_secret } : {},
   )
@@ -293,49 +290,6 @@ resource "google_cloud_run_v2_service" "api" {
           path = "/health/live"
         }
         period_seconds = 15
-      }
-    }
-  }
-}
-
-resource "google_cloud_run_v2_job" "migrate" {
-  name                = "csa-migrate"
-  location            = var.region
-  deletion_protection = false
-  labels              = local.labels
-  depends_on          = [google_secret_manager_secret_iam_member.api, google_secret_manager_secret_version.app]
-
-  template {
-    task_count = 1
-    template {
-      service_account = google_service_account.api.email
-      max_retries     = 0
-      vpc_access {
-        egress = "PRIVATE_RANGES_ONLY"
-        network_interfaces {
-          network    = google_compute_network.vpc.id
-          subnetwork = google_compute_subnetwork.run.id
-        }
-      }
-      containers {
-        image   = "${local.registry}/api:${var.image_tag}"
-        command = ["node", "--import", "tsx", "src/db/migrate-cli.ts"]
-        env {
-          name  = "NODE_ENV"
-          value = "production"
-        }
-        dynamic "env" {
-          for_each = { JWT_SECRET = "csa-jwt-secret", DATABASE_URL = "csa-database-url", REDIS_URL = "csa-redis-url" }
-          content {
-            name = env.key
-            value_source {
-              secret_key_ref {
-                secret  = env.value
-                version = "latest"
-              }
-            }
-          }
-        }
       }
     }
   }

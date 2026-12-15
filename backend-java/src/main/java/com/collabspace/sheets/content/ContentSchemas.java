@@ -23,7 +23,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.node.TextNode;
 
 /**
- * Java port of packages/shared/src/sheet-content.ts: one strict, versioned schema per sheet type,
+ * Sheet content schemas (the browser validates with packages/shared/src/sheet-content.js): one strict, versioned schema per sheet type,
  * Day 1 (schemaVersion 1) upgrade on read, and the reference collectors the server validates.
  *
  * Validation returns a normalised copy (Zod's .trim() rewrites some strings) or throws

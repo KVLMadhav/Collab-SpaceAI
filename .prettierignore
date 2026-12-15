@@ -1,6 +1,5 @@
 pnpm-lock.yaml
 docs/
-apps/api/eval/*.json
 **/dist
 coverage
 backend-java/target

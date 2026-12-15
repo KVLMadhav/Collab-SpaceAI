@@ -9,7 +9,7 @@ import com.collabspace.common.AppProperties;
 
 import jakarta.servlet.http.HttpServletResponse;
 
-/** Same cookie names, paths and flags as identity/routes.ts (HttpOnly, SameSite=Strict, Secure unless local dev). */
+/** Same cookie names, paths and flags as the web app (HttpOnly, SameSite=Strict, Secure unless local dev). */
 @Component
 public class Cookies {
   public static final String ACCESS = "csa_access";

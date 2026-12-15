@@ -10,7 +10,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * Transactional outbox (port of notification/outbox.ts). {@link #enqueue} MUST run inside the
+ * Transactional outbox. {@link #enqueue} MUST run inside the
  * transaction of the business change, so the change and its event commit together or not at all.
  * The background worker turns events into notifications later.
  */

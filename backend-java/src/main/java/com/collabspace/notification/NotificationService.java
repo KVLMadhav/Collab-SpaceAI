@@ -22,7 +22,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
- * The caller's in-app notifications. Port of apps/api/src/modules/notification/service.ts. Every
+ * The caller's in-app notifications. Every
  * method acts on the given user's own rows; no route accepts a user id.
  */
 @Service

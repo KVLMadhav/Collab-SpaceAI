@@ -12,30 +12,32 @@ Status legend: `COMPLETE` (all checks PASS), `PARTIAL` (some checks NOT TESTED o
 - The repository was empty: no files, no git history, no `AGENTS.md`, no README,
   no package files, migrations, tests or Docker files. There was nothing to run as a
   baseline check, so the baseline result is "no checks exist" rather than PASS.
-- Because there was no stack to preserve, the workbook default was used:
-  TypeScript monorepo, React frontend, Node backend, PostgreSQL, Redis, and a
-  WebSocket-capable real-time service (the WebSocket service arrives on Day 3).
+- The stack is a Java 21 / Spring Boot backend, a React frontend in plain JavaScript, PostgreSQL,
+  Redis, and a WebSocket real-time service inside the backend (arrives on Day 3). No TypeScript.
+  (The first version of Days 1 to 7 used a TypeScript Node API and a TypeScript web app; both were
+  replaced. See "Stack change" below.)
 
 ## Architecture in one paragraph
 
-One deployable Node service (`apps/api`, Fastify) organised as a **modular
-monolith**: `identity`, `workspace`, `sheets`, `audit` are implemented on Day 1 (Day 2 adds sheet content, revisions and links inside `sheets`);
-`collaboration`, `discussion`, `notification` and `ai` exist as empty module
-folders with a README so later days have an obvious home. `apps/web` is a React
-(Vite) client. `packages/shared` holds Zod schemas, role/permission tables and
-sheet content contracts used by both sides. PostgreSQL is the system of record;
-Redis backs rate limiting now and will back presence and pub/sub on Day 3.
+One deployable Java service (`backend-java`, Spring Boot) organised as a **modular
+monolith** with packages `identity`, `workspace`, `sheets`, `audit`, `collab`, `discussion`,
+`notification` and `ai` (Days 1 to 5). Flyway applies the SQL migrations at startup. `apps/web` is a React
+(Vite) client in JavaScript. `packages/shared` holds the Zod schemas, role/permission tables, sheet content
+contracts and the Yjs document layout the browser uses; the Java backend has its own copies of these rules
+(`ContentSchemas`, `Role`, `CollabDoc`); the Yjs layout is checked against fixtures recorded from the shared
+code (`CollabDocTest`). PostgreSQL is the system of
+record; Redis backs rate limiting, presence and pub/sub between instances.
 
 ## Milestones
 
 ### Day 1: Foundation, identity and workspace model (status in `docs/day-1-report.md`)
 Acceptance checks:
-1. `pnpm db:migrate` applies all migrations to an empty PostgreSQL database and is a no-op on second run.
-2. `pnpm test` passes backend tests covering: unauthenticated access (401), every role
+1. Flyway applies all migrations to an empty PostgreSQL database (`MigrationAndHealthTest.flywayAppliesEveryMigration`).
+2. `pnpm test:java` passes backend tests covering: unauthenticated access (401), every role
    (OWNER, ADMIN, EDITOR, COMMENTER, VIEWER), cross-workspace guessed IDs (404 with no
    existence leak), revoked sessions (401), refresh rotation, login rate limiting (429),
    and that secrets never appear in logs or audit events.
-3. `pnpm typecheck` and `pnpm lint` pass.
+3. `pnpm format:check` and `pnpm lint` pass.
 4. `pnpm --filter @collab/web build` passes and the frontend lists sheets from the real API.
 5. A real user can sign up, log in, create a workspace, create/rename/reorder/archive/restore
    sheets, and cannot open a workspace they are not a member of (manual or scripted HTTP check).
@@ -68,6 +70,12 @@ Acceptance checks:
 3. Task conversion proposes an action and never silently creates or assigns it.
 4. Fake-provider and real-provider evidence are labelled separately.
 
+### Stack change (Days 1 to 5 on Java and JavaScript)
+The TypeScript API (`apps/api`) was removed after the Java backend was checked against it call by call
+(every web-app API call: same status codes, error codes and JSON shapes) and the web app and shared code were
+converted to JavaScript. The day reports below were written for the TypeScript version; their PASS results
+were measured on that code. Current results: `docs/final-verification-report.md`.
+
 ### Day 6: Complete product experience and quality gates (status in `docs/day-6-report.md`: all four checks PASS; screen-reader testing NOT TESTED)
 Acceptance checks:
 1. Every implemented sheet type works through the real backend and real-time layer.
@@ -75,7 +83,7 @@ Acceptance checks:
 3. The main two-user scenario has a deterministic browser test.
 4. CI and containers let a new developer start the stack with documented commands.
 
-### Day 7: Security, scale, deployment and handover (status in `docs/day-7-report.md` and `docs/final-verification-report.md`: all four checks PASS; cloud deployment, real model and screen reader NOT TESTED)
+### Day 7: Security, scale, deployment and handover (status in `docs/day-7-report.md`: PASS on the TypeScript version. The Java backend does not yet include the Day 7 metrics, alert rules, fault-injection, crash-recovery and benchmark work: PARTIAL)
 Acceptance checks:
 1. Every PASS in the final report has an exact command and observed evidence.
 2. Security and collaboration-recovery scenarios have clear results and remaining risks.

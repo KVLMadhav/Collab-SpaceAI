@@ -166,6 +166,14 @@ class Day3Test extends IntegrationTest {
       send(Protocol.syncFrame(Protocol.SYNC_UPDATE, captured[0]));
     }
 
+    /** Edit a one-paragraph document based on what this replica holds right now (race-free). */
+    void editParagraph(String blockId, java.util.function.UnaryOperator<String> change) {
+      synchronized (doc) {
+        String current = text(content());
+        edit(doc(blockId, change.apply(current.substring(0, current.length() - 1))));
+      }
+    }
+
     int awaitClose() throws Exception {
       return closed.get(15, TimeUnit.SECONDS);
     }
@@ -220,8 +228,9 @@ class Day3Test extends IntegrationTest {
     assertThat(text(b.content())).isEqualTo("hello world|");
 
     // Concurrent edits from both sides converge.
+    // B edits whatever it holds right now: before or after A's "!" arrives, both must converge.
     a.edit(doc(block, "hello world!"));
-    b.edit(doc(block, ">> hello world"));
+    b.editParagraph(block, t -> ">> " + t);
     long until = System.nanoTime() + Duration.ofSeconds(10).toNanos();
     while (System.nanoTime() < until && !text(a.content()).equals(text(b.content()))) Thread.sleep(50);
     assertThat(text(a.content())).isEqualTo(text(b.content())).isEqualTo(">> hello world!|");

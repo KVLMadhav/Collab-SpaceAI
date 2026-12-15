@@ -22,7 +22,7 @@ import com.collabspace.identity.Actor;
 import com.collabspace.identity.Auth;
 import com.fasterxml.jackson.databind.JsonNode;
 
-/** Port of apps/api/src/modules/discussion/routes.ts (Day 4 comments and assignment history). */
+/** (Day 4 comments and assignment history). */
 @RestController
 @RequestMapping("/api/v1/workspaces/{workspaceId}/sheets/{sheetId}")
 public class DiscussionController {

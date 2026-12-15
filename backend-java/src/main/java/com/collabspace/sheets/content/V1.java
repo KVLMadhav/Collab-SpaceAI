@@ -11,8 +11,7 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 /**
- * Day 1 (schemaVersion 1) snapshots, upgraded to the current shape on read (port of upgradeV1 in
- * sheet-content.ts). The result is validated again with the current schema by the caller.
+ * Day 1 (schemaVersion 1) snapshots, upgraded to the current shape on read . The result is validated again with the current schema by the caller.
  */
 final class V1 {
   private static final JsonNodeFactory F = JsonNodeFactory.instance;

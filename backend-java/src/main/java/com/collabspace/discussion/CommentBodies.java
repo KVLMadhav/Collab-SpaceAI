@@ -13,8 +13,8 @@ import com.collabspace.common.JsText;
 import com.fasterxml.jackson.databind.JsonNode;
 
 /**
- * Comment bodies are PLAIN TEXT. A mention is the token {@code <@user-uuid>}. Port of the body and
- * mention helpers in packages/shared/src/discussion.ts.
+ * Comment bodies are PLAIN TEXT. A mention is the token {@code <@user-uuid>}. The browser applies
+ * the same rules (packages/shared/src/discussion.js).
  */
 public final class CommentBodies {
   public static final int COMMENT_MAX_CHARS = 5000;

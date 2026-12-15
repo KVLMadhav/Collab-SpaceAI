@@ -20,7 +20,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The live document of one sheet on this API instance (port of Room in collaboration/hub.ts).
+ * The live document of one sheet on this API instance.
  *
  * <p>Concurrency: every change to the document, awareness, connections and pending list happens
  * while holding this object's monitor. Database work (persist, snapshot, compaction) runs outside

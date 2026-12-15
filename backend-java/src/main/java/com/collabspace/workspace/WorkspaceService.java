@@ -29,7 +29,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
- * Port of workspace/service.ts: create, list, read, rename, members (list, add, change role,
+ * create, list, read, rename, members (list, add, change role,
  * remove, leave), the audit log, and the Day 4 parts: ownership transfer, invitations, and
  * permission-change notifications through the outbox. Membership changes also tell live
  * collaboration connections to re-check access after commit.

@@ -4,9 +4,9 @@ import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 import org.springframework.stereotype.Component;
 
 /**
- * Argon2id with OWASP's recommended minimum (19 MiB, t=2, p=1), the same parameters as the
- * TypeScript API. Hashes are PHC strings ($argon2id$v=19$m=19456,t=2,p=1$...), so a password hash
- * written by either backend verifies in the other (covered by PasswordHasherTest).
+ * Argon2id with OWASP's recommended minimum (19 MiB, t=2, p=1). Hashes are standard PHC strings
+ * ($argon2id$v=19$m=19456,t=2,p=1$...), so a hash from another Argon2id library verifies here
+ * (covered by PasswordHasherTest).
  */
 @Component
 public class PasswordHasher {

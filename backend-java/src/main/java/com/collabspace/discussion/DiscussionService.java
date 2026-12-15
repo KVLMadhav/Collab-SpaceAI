@@ -32,7 +32,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
- * Anchored comment threads. Port of apps/api/src/modules/discussion/service.ts.
+ * Anchored comment threads. 
  *
  * <pre>
  * Permission matrix (role read from the database on every call):

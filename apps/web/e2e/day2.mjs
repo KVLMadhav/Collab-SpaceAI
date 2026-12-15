@@ -2,7 +2,7 @@
 // Usage: CHROME_PATH=/usr/bin/google-chrome WEB_URL=http://localhost:5173 node apps/web/e2e/day2.mjs
 // Day 3 update: sheets now save live through the real-time layer, so the Day 2 "stale save from a
 // second tab" conflict no longer happens; that step now checks that two tabs converge instead.
-// The REST 409 STALE_VERSION path is still covered by apps/api/test/content.test.ts.
+// The REST 409 STALE_VERSION path is covered by backend-java/src/test/java/com/collabspace/SheetContentTest.java.
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 

@@ -3,7 +3,7 @@ package com.collabspace.workspace;
 import java.util.EnumSet;
 import java.util.Set;
 
-/** Same permission table as packages/shared/src/roles.ts. */
+/** Same permission table as packages/shared/src/roles.js. */
 public enum Role {
   OWNER(5), ADMIN(4), EDITOR(3), COMMENTER(2), VIEWER(1);
 

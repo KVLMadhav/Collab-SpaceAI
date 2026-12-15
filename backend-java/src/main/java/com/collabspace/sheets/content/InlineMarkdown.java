@@ -14,7 +14,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Port of packages/shared/src/rich-text-inline.ts: the inline shorthand a rich text block is edited
+ * the inline shorthand a rich text block is edited
  * as in the live editor (**bold** *italic* __underline__ ~~strike~~ `code` [label](href)).
  * Spans are JSON objects {text, marks?, link?}, exactly as stored.
  */

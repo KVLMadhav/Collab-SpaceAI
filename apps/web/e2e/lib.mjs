@@ -1,4 +1,4 @@
-// Shared helpers for the browser checks: start the real API, sign up isolated users, call the API
+// Shared helpers for the browser checks: start the real Java API, sign up isolated users, call the API
 // from a signed-in page, and run axe-core accessibility scans.
 import { chromium } from 'playwright-core';
 import { spawn } from 'node:child_process';
@@ -12,31 +12,46 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const require = createRequire(import.meta.url);
 const AXE_SOURCE = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 
-/** Starts the API from source unless E2E_EXTERNAL_API=1 (then an already running one is used). */
+/** The Java backend's runnable jar (build it with `mvn -B -ntp -DskipTests package` in backend-java). */
+export const API_JAR = process.env.API_JAR ?? 'backend-java/target/collab-space-api-java-0.1.0.jar';
+
+/**
+ * Starts the Java backend as a child process. Run from the repository root. The database settings
+ * default to the local development database; JWT_SECRET must be set in the environment.
+ */
+export function spawnApi(env = {}) {
+  return spawn('java', ['-jar', API_JAR], {
+    env: {
+      JDBC_DATABASE_URL: 'jdbc:postgresql://localhost:5432/collab_space',
+      COOKIE_SECURE: 'false',
+      ...process.env,
+      LOGGING_LEVEL_ROOT: 'WARN',
+      ...env,
+    },
+    stdio: ['ignore', 'inherit', 'inherit'],
+  });
+}
+
+/** Starts the API unless E2E_EXTERNAL_API=1 (then an already running one is used). */
 export async function startApi(extraEnv = {}) {
   let child = null;
   if (process.env.E2E_EXTERNAL_API !== '1') {
-    child = spawn('node', ['--import', 'tsx', 'src/server.ts'], {
-      cwd: 'apps/api',
-      env: {
-        ...process.env,
-        LOG_LEVEL: 'warn',
-        RATE_LIMIT_MAX: '5000',
-        AI_CHAT_PROVIDER: 'fake',
-        AI_EMBEDDING_PROVIDER: 'fake',
-        AI_INDEXER_POLL_MS: '250',
-        ...extraEnv,
-      },
-      stdio: ['ignore', 'inherit', 'inherit'],
+    child = spawnApi({
+      RATE_LIMIT_MAX: '5000',
+      AI_CHAT_PROVIDER: 'fake',
+      AI_EMBEDDING_PROVIDER: 'fake',
+      AI_INDEXER_POLL_MS: '250',
+      ...extraEnv,
     });
   }
-  for (let i = 0; i < 150; i++) {
+  // The JVM needs a few seconds to start.
+  for (let i = 0; i < 600; i++) {
     try {
       if ((await fetch(process.env.E2E_READY_URL ?? `${API}/health/ready`)).ok) break;
     } catch {
       /* not yet */
     }
-    if (i === 149) throw new Error('API did not become ready');
+    if (i === 599) throw new Error('API did not become ready');
     await sleep(100);
   }
   return async () => {
