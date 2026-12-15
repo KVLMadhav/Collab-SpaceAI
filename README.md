@@ -99,7 +99,7 @@ passed; **NOT TESTED** means it did not run.
 | Web and shared tests (`pnpm test`: shared 38, web 40) and production build                                                  | **PASS**       |
 | Java backend tests against real PostgreSQL and Redis (`mvn verify`: 201 tests, including the AI evaluation set)             | **PASS**       |
 | Same API contract as the removed TypeScript API (89 web-app calls compared)                                                 | **PASS**       |
-| Browser workflows (Day 3 to Day 6, two users, axe-core accessibility scans) and container start-up against the Java backend | CI (see badge) |
+| Browser workflows (Day 3 to Day 6, two users, axe-core accessibility scans) and container start-up against the Java backend | **PASS** (CI)  |
 | Real AI model (Claude) answers and prompt-injection resistance                                                              | **NOT TESTED** |
 | Cloud deployment                                                                                                            | **NOT TESTED** |
 | Screen reader (NVDA / VoiceOver)                                                                                            | **NOT TESTED** |

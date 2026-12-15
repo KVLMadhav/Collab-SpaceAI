@@ -36,9 +36,9 @@ version is in git history; its PASS results do not carry over.
 | Java backend tests | `mvn -B -ntp verify` in `backend-java` with `CSA_TEST_JDBC_URL` / `CSA_TEST_REDIS_URL` pointing at local PostgreSQL 16 and Redis 7 | **PASS** | 201 tests, 0 failed (includes the AI evaluation set with the fake providers) |
 | Notification trace | `bash scripts/day4-trace.sh` against the Java API | **PASS** | mention stored once, delivered, read; forced redelivery left one notification |
 | Load script after porting it to Node's built-in WebSocket | `node apps/web/scripts/load-collab.mjs` (2 rooms × 3 clients) | **PASS** | 2/2 converged, 2/2 snapshots equal, 0 errors |
-| Terraform format | `terraform fmt -check` in `deploy/gcp` | **PASS** | `validate` needs the provider registry, which is blocked here: CI runs it |
-| Browser workflows (Day 3, 4, 5, 6) | `pnpm test:e2e:day3` … `day6` | **NOT TESTED** here (no Chrome); run by the CI `browser` job against the Java backend |
-| Containers | `docker compose --profile app up --build --wait` | **NOT TESTED** here (no Docker); run by the CI `containers` job |
+| Terraform format and validate | `terraform fmt -check`, `terraform validate` in `deploy/gcp` | **PASS** | `fmt` here; `validate` in GitHub Actions run 49488578975 (`deploy-config` job) |
+| Browser workflows (Day 3, 4, 5, 6) | `pnpm test:e2e:day3` … `day6` | **PASS** | GitHub Actions run 49488578975, `browser` job, against the Java backend (not run here: no Chrome) |
+| Containers | `docker compose --profile app up --build --wait` | **PASS** | GitHub Actions run 49488578975, `containers` job (not run here: no Docker) |
 
 ## 4. Defect found and fixed
 
@@ -65,5 +65,5 @@ Real AI model, cloud deployment, screen readers, data retention, account deletio
 
 ## 7. Decision
 
-Fit for a **local demo** of Days 1 to 5 on Java and JavaScript once the CI run for this change is green.
+Fit for a **local demo** of Days 1 to 5 on Java and JavaScript. All six CI jobs passed on 2026-12-15 (run 49488578975).
 Not fit for production: see section 5 and `docs/threat-model.md`.
