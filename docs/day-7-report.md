@@ -123,7 +123,17 @@ numbers were taken with one process only, so the one-process rows are the like-f
 
 ## 5. CI
 
-Filled in after the push.
+GitHub Actions run **49739534580** on commit `a43f853` (started by `workflow_dispatch`, because the push
+did not start a run): all six jobs **PASS**.
+
+| Job | Result | Day 7 evidence |
+| --- | --- | --- |
+| Format and lint (JavaScript) | **PASS** | |
+| Web and shared tests, build | **PASS** | shared 38, web 40 |
+| Java backend tests and AI evaluation | **PASS** | `Tests run: 217, Failures: 0, Errors: 0, Skipped: 0` |
+| Browser workflows against the Java backend | **PASS** | |
+| Containers, production build, restart and graceful stop | **PASS** | `/metrics` is 404 without the token and with a wrong one, nginx does not publish it, Prometheus targets are up and every alert rule is loaded |
+| Deployment config | **PASS** | `promtool`: 16 rules found, rule unit tests pass, scrape config valid; Terraform valid |
 
 ## 6. Acceptance checks
 
