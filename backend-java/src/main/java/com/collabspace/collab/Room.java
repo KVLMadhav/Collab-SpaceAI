@@ -33,7 +33,7 @@ public final class Room {
   /** Origin of an update merged from a REST save (no connection). */
   record UserOrigin(UUID userId) {}
 
-  private record Pending(byte[] update, Conn conn, long n, UUID userId) {}
+  private record Pending(byte[] update, Conn conn, long n, UUID userId, long at) {}
 
   final CollabHub hub;
   final UUID workspaceId;
@@ -46,6 +46,8 @@ public final class Room {
   boolean disposed;
 
   private final List<Pending> pending = new ArrayList<>();
+  /** Arrival time of the oldest edit in the batch being written now, or Long.MAX_VALUE (persist-lag metric). */
+  private long inFlightSince = Long.MAX_VALUE;
   private UUID lastEditor;
   private int rowsSinceCompact;
   private ScheduledFuture<?> persistTimer;
@@ -103,7 +105,7 @@ public final class Room {
     if (userId != null) {
       lastEditor = userId;
     }
-    pending.add(new Pending(update, conn, conn == null ? 0 : conn.received, userId));
+    pending.add(new Pending(update, conn, conn == null ? 0 : conn.received, userId, System.currentTimeMillis()));
     hub.relay(sheetId, CollabHub.RELAY_UPDATE, update);
     schedulePersist();
     scheduleSnapshot();
@@ -118,6 +120,11 @@ public final class Room {
     if (!"redis".equals(origin)) {
       hub.relay(sheetId, CollabHub.RELAY_AWARENESS, update);
     }
+  }
+
+  /** When the oldest edit still waiting for the update log arrived ({@code Long.MAX_VALUE} when none). */
+  synchronized long oldestPendingAt() {
+    return Math.min(inFlightSince, pending.isEmpty() ? Long.MAX_VALUE : pending.get(0).at());
   }
 
   synchronized boolean hasPendingFrom(Conn c) {
@@ -158,6 +165,7 @@ public final class Room {
         }
         batch = new ArrayList<>(pending);
         pending.clear();
+        inFlightSince = batch.get(0).at();
         ep = epoch;
       }
       UUID author = null;
@@ -172,13 +180,18 @@ public final class Room {
       try {
         ok = hub.store.appendUpdate(workspaceId, sheetId, ep, YDoc.mergeUpdates(updates), author);
       } catch (RuntimeException e) {
+        hub.metrics.collabPersistFailure();
         synchronized (this) {
+          inFlightSince = Long.MAX_VALUE;
           pending.addAll(0, batch);
           if (!disposed) {
             persistTimer = hub.scheduler.schedule(this::persistSafely, 1, TimeUnit.SECONDS);
           }
         }
         throw e;
+      }
+      synchronized (this) {
+        inFlightSince = Long.MAX_VALUE;
       }
       if (!ok) {
         // The epoch moved on (a restore on another instance): this copy is obsolete.
@@ -310,6 +323,7 @@ public final class Room {
         } catch (ApiException e) {
           if (e.status() == 400 || e.status() == 413) {
             log.warn("collab: snapshot of sheet {} rejected by validation: {}", sheetId, e.code());
+            hub.metrics.collabSnapshotFailure("validation");
             Map<String, Object> msg = new LinkedHashMap<>();
             msg.put("t", "snapshot_failed");
             msg.put("code", e.code());
@@ -330,6 +344,7 @@ public final class Room {
           throw e;
         }
         log.warn("collab: snapshot of sheet {} failed, will retry: {}", sheetId, e.toString());
+        hub.metrics.collabSnapshotFailure("error");
         // The CRDT log already holds the edits, so retrying the snapshot is safe and idempotent.
         synchronized (this) {
           if (!disposed) {

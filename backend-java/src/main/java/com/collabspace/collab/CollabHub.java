@@ -86,6 +86,7 @@ public class CollabHub implements ContentService.CollabHooks, MessageListener {
   private final RedisConnectionFactory redisFactory;
   private final RedisMessageListenerContainer listener;
   private final ObjectMapper mapper;
+  final com.collabspace.observability.Metrics metrics;
 
   private final String instanceId = UUID.randomUUID().toString();
   private final byte[] instanceBytes;
@@ -98,8 +99,10 @@ public class CollabHub implements ContentService.CollabHooks, MessageListener {
 
   public CollabHub(CollabProperties opts, CollabStore store, ContentService contents, JdbcTemplate db, Policy policy, SheetRows sheets,
                    IdentityService identity, StringRedisTemplate redis, RedisConnectionFactory redisFactory, ObjectMapper mapper,
-                   AuthChanges authChanges, com.collabspace.discussion.DiscussionService discussion) {
+                   AuthChanges authChanges, com.collabspace.discussion.DiscussionService discussion,
+                   com.collabspace.observability.Metrics metrics) {
     this.opts = opts;
+    this.metrics = metrics;
     this.store = store;
     this.contents = contents;
     this.db = db;
@@ -126,6 +129,10 @@ public class CollabHub implements ContentService.CollabHooks, MessageListener {
     listener.start();
     scheduler.scheduleWithFixedDelay(this::tickSafely, opts.heartbeatMs(), opts.heartbeatMs(), TimeUnit.MILLISECONDS);
     contents.setCollabHooks(this);
+    metrics.gauge("csa.collab.connections.active", "Open real-time WebSocket connections on this instance", null, conns::size);
+    metrics.gauge("csa.collab.rooms.active", "Sheets with a live collaborative document in memory on this instance", null, rooms::size);
+    metrics.gauge("csa.collab.persist.lag", "Age of the oldest live edit not yet written to PostgreSQL (0 when none)", "seconds",
+        this::persistLagSeconds);
     discussion.setHooks(new com.collabspace.discussion.DiscussionService.Hooks() {
       @Override
       public JsonNode liveContent(UUID workspaceId, UUID sheetId) {
@@ -490,12 +497,14 @@ public class CollabHub implements ContentService.CollabHooks, MessageListener {
   /** First step after the upgrade: limits and authorization. Returns null when the socket was rejected. */
   Setup open(WebSocketSession socket, UUID userId, UUID sessionId, UUID workspaceId, UUID sheetId) {
     if (conns.size() >= opts.maxConnections()) {
+      metrics.collabRejected("TOO_MANY_CONNECTIONS");
       fail(socket, Protocol.TOO_MANY_CONNECTIONS, "TOO_MANY_CONNECTIONS", "Server is busy");
       return null;
     }
     AtomicInteger count = perUser.computeIfAbsent(userId, k -> new AtomicInteger());
     if (count.incrementAndGet() > opts.maxConnectionsPerUser()) {
       release(userId);
+      metrics.collabRejected("TOO_MANY_CONNECTIONS");
       fail(socket, Protocol.TOO_MANY_CONNECTIONS, "TOO_MANY_CONNECTIONS", "Too many open sheets for this user");
       return null;
     }
@@ -507,11 +516,13 @@ public class CollabHub implements ContentService.CollabHooks, MessageListener {
       s = new Setup(userId, sessionId, workspaceId, role, sheet, names.isEmpty() ? "Member" : names.get(0));
     } catch (ApiException e) {
       release(userId);
+      metrics.collabRejected("NOT_FOUND");
       fail(socket, Protocol.NOT_FOUND, "NOT_FOUND", "Sheet not found");
       return null;
     }
     s.helloTimeout = scheduler.schedule(() -> {
       if (!s.gotHello) {
+        metrics.collabRejected("BAD_MESSAGE");
         fail(socket, Protocol.BAD_MESSAGE, "BAD_MESSAGE", "Expected hello");
       }
     }, 10, TimeUnit.SECONDS);
@@ -542,6 +553,7 @@ public class CollabHub implements ContentService.CollabHooks, MessageListener {
         }
       }
       if (!hello) {
+        metrics.collabRejected("BAD_MESSAGE");
         closeQuietly(socket, Protocol.BAD_MESSAGE, "expected hello");
         return;
       }
@@ -557,6 +569,7 @@ public class CollabHub implements ContentService.CollabHooks, MessageListener {
       return;
     }
     if (!c.allow()) {
+      metrics.collabUpdateError("rate_limited");
       c.control(msg("t", "error", "code", "RATE_LIMITED", "message", "Too many messages"));
       c.close(Protocol.RATE_LIMITED, "rate limited");
       return;
@@ -565,6 +578,7 @@ public class CollabHub implements ContentService.CollabHooks, MessageListener {
       handle(c, buf);
     } catch (Exception e) {
       log.debug("collab: bad message: {}", e.toString());
+      metrics.collabUpdateError("bad_message");
       c.close(Protocol.BAD_MESSAGE, "bad message");
     }
   }
@@ -574,6 +588,7 @@ public class CollabHub implements ContentService.CollabHooks, MessageListener {
       return;
     }
     if (draining) {
+      metrics.collabRejected("SHUTTING_DOWN");
       fail(socket, Protocol.GOING_AWAY, "SHUTTING_DOWN", "The server is restarting");
       return;
     }
@@ -586,6 +601,7 @@ public class CollabHub implements ContentService.CollabHooks, MessageListener {
           continue;
         }
         if (room.conns.size() >= opts.maxConnectionsPerRoom()) {
+          metrics.collabRejected("TOO_MANY_CONNECTIONS");
           fail(socket, Protocol.TOO_MANY_CONNECTIONS, "TOO_MANY_CONNECTIONS", "Too many people in this sheet");
           return;
         }
@@ -605,6 +621,7 @@ public class CollabHub implements ContentService.CollabHooks, MessageListener {
         }
         c.control(msg("t", "welcome", "epoch", room.epoch, "canEdit", c.canEdit, "role", c.role, "user", peer, "sheetStatus", c.sheetStatus));
         c.send(Protocol.syncFrame(Protocol.SYNC_STEP1, room.doc.encodeStateVector()));
+        metrics.collabOpened();
         if (!room.awareness.states().isEmpty()) {
           c.send(Protocol.awarenessFrame(room.awareness.encodeUpdate(new ArrayList<>(room.awareness.states().keySet()))));
         }
@@ -689,6 +706,7 @@ public class CollabHub implements ContentService.CollabHooks, MessageListener {
           }
           if (!c.canEdit) {
             if (wouldChange(room.doc, update)) {
+              metrics.collabUpdateError("read_only");
               c.control(msg("t", "error", "code", "READ_ONLY", "message", "You can view this sheet but not edit it"));
               // The client's copy now holds edits the server refused: make it start over from the server state.
               c.control(msg("t", "reset", "epoch", room.epoch, "reason", "epoch_mismatch"));
@@ -698,6 +716,7 @@ public class CollabHub implements ContentService.CollabHooks, MessageListener {
             return;
           }
           room.doc.applyUpdate(update, c);
+          metrics.collabUpdate();
           if (!room.hasPendingFrom(c)) {
             c.control(msg("t", "saved", "n", c.received));
           }
@@ -907,6 +926,13 @@ public class CollabHub implements ContentService.CollabHooks, MessageListener {
         scheduleRecheck(c);
       }
     }
+  }
+
+  /** Seconds since the oldest edit that is in memory but not yet in the update log, over all rooms; 0 when none. */
+  public double persistLagSeconds() {
+    long oldest = Long.MAX_VALUE;
+    for (Room r : rooms.values()) oldest = Math.min(oldest, r.oldestPendingAt());
+    return oldest == Long.MAX_VALUE ? 0 : Math.max(0, System.currentTimeMillis() - oldest) / 1000.0;
   }
 
   /** Number of live rooms on this instance (tests and diagnostics). */

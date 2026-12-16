@@ -43,13 +43,21 @@ public final class CollabClient implements WebSocket.Listener {
   public final CompletableFuture<Integer> closed = new CompletableFuture<>();
   private ByteBuffer partial = ByteBuffer.allocate(0);
   public WebSocket socket;
+  /** Document updates sent (sync step 2 and updates): the server's "saved" n counts the same messages. */
+  public final java.util.concurrent.atomic.AtomicInteger docUpdatesSent = new java.util.concurrent.atomic.AtomicInteger();
 
   public CollabClient open(Api api, String sheetId, Integer epoch) throws Exception {
     String cookie = String.join("; ", api.cookies.entrySet().stream().map(e -> e.getKey() + "=" + e.getValue()).toList());
     socket = HttpClient.newHttpClient().newWebSocketBuilder().header("cookie", cookie)
         .buildAsync(URI.create("ws://localhost:" + port + "/api/v1/collab/workspaces/" + ws + "/sheets/" + sheetId + "?protocol=" + Protocol.VERSION), this)
         .get(10, TimeUnit.SECONDS);
-    sendControl(epoch == null ? "{\"t\":\"hello\",\"v\":1}" : "{\"t\":\"hello\",\"v\":1,\"epoch\":" + epoch + "}");
+    try {
+      sendControl(epoch == null ? "{\"t\":\"hello\",\"v\":1}" : "{\"t\":\"hello\",\"v\":1,\"epoch\":" + epoch + "}");
+    } catch (java.util.concurrent.CompletionException e) {
+      // The server may refuse right after the upgrade (not a member, protocol mismatch), before the hello is out;
+      // the close code still arrives and awaitClose() reports it.
+      if (!socket.isOutputClosed()) throw e;
+    }
     return this;
   }
 
@@ -99,6 +107,7 @@ public final class CollabClient implements WebSocket.Listener {
       if (type == Protocol.SYNC_STEP1) {
         // Answer the server's state vector with what it lacks, then ask for what we lack.
         send(Protocol.syncFrame(Protocol.SYNC_STEP2, doc.encodeStateAsUpdate(payload)));
+        docUpdatesSent.incrementAndGet();
         send(Protocol.syncFrame(Protocol.SYNC_STEP1, doc.encodeStateVector()));
       } else {
         doc.applyUpdate(payload, "remote");
@@ -155,6 +164,7 @@ public final class CollabClient implements WebSocket.Listener {
     }
     assertThat(captured[0]).as("local edit produced an update").isNotNull();
     send(Protocol.syncFrame(Protocol.SYNC_UPDATE, captured[0]));
+    docUpdatesSent.incrementAndGet();
   }
 
   /** Edit a one-paragraph document based on what this replica holds right now (race-free). */

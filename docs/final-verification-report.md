@@ -1,6 +1,6 @@
-# Verification report: Java backend and JavaScript web app (Days 1 to 6)
+# Verification report: Java backend and JavaScript web app (Days 1 to 7)
 
-Date: 2026-12-15. Labels: **PASS** = the exact command ran and passed; **FAIL** = it ran and failed;
+Date: 2026-12-15, Day 7 added 2026-12-16. Labels: **PASS** = the exact command ran and passed; **FAIL** = it ran and failed;
 **NOT TESTED** = it did not run. A document or an unexecuted command is never counted as proof.
 
 This report covers the change that made the project Java and JavaScript only: the TypeScript API
@@ -47,17 +47,28 @@ version is in git history; its PASS results do not carry over.
   from a stale copy while the first client's live edit was still arriving. Fixed by having the test edit the
   text its own replica holds at that moment (`Client.editParagraph`). The full suite then passed.
 
-## 5. What the Java backend does not have (removed with the TypeScript API)
+## 5. Day 7 work rebuilt in Java (2026-12-16)
 
-| Item | Status |
-| --- | --- |
-| Prometheus metrics and the 15 alert rules | **GAP** (no `/metrics`; `deploy/observability` removed) |
-| Fault-injection tests (PostgreSQL and Redis outages through a TCP proxy) | **GAP** |
-| Crash-recovery script (SIGKILL while clients type) | **GAP**; the Day 3 browser workflow still kills and restarts the API once |
-| Benchmarks (`docs/measurements` holds the old TypeScript numbers only) | **GAP** |
-| Test with two API instances relaying through Redis | **GAP** |
-| WebSocket abuse tests (frame size, floods, foreign Origin, awareness spoofing) | **NOT TESTED** (handled in code) |
-| OpenAPI docs page | **GAP** |
+These were missing after the TypeScript API was removed. Details and numbers in `docs/day-7-report.md`.
+
+| Item | Command | Result | Observed |
+| --- | --- | --- | --- |
+| Prometheus metrics (`GET /metrics`, token or loopback only) | `MetricsTest`, `MetricsControllerTest` (in `mvn verify`) | **PASS** | every alerted series present after real traffic; no ids, emails, secrets or content in the scrape; 404 without the token |
+| 16 alert rules with runbook | `promtool check rules`, `promtool test rules` (CI `deploy-config`) | see `day-7-report.md` section 5 | not run here: no promtool |
+| Fault injection: PostgreSQL and Redis cut through a TCP proxy | `ResilienceTest` | **PASS** | live edits held unsaved during the database cut and saved on restore; 503 (not 500) during both cuts; health and metrics stay up |
+| Crash recovery (SIGKILL while two people type) | `CrashRecoveryTest` | **PASS** | kills landed with about half the edits acknowledged; 0 acknowledged edits lost |
+| Two API instances relaying through Redis | `MultiInstanceTest` | **PASS** | both converge |
+| WebSocket abuse (foreign Origin, frame over 1 MB, flood) | `CollabAbuseTest` | **PASS** | refused, closed with 1009, closed by the rate limit; a valid 300 KB edit is joined and saved |
+| Benchmarks | `pnpm bench` | **PASS** | `docs/measurements/day7-java-bench.json`, 0 errors |
+| Real-time load, 100/500/1000 sockets | `pnpm load:collab` | **PASS** | `docs/measurements/day7-java-realtime.json`; all rooms converged, all snapshots equal, 0 server errors |
+| Java tests | `mvn -B -ntp verify` | **PASS** | **217** tests, 0 failed |
+| OpenAPI docs page | – | **GAP** (not built) | |
+
+Defects found and fixed on Day 7: 500 with a stack trace per request during a Redis or PostgreSQL outage (now
+503); the persist-lag gauge read 0 while a write hung; out of memory at 500 sockets (1 MB buffer per socket,
+now 64 KB with messages joined up to 1 MB); the JVM stayed up but deaf after that error (now
+`-XX:+ExitOnOutOfMemoryError`); the load tool's Node built-in WebSocket client added about 200 ms per delivery
+(replaced by `apps/web/scripts/ws-client.mjs`, so the 2 rooms × 3 clients row in section 3 used the old client).
 
 ## 6a. Day 6 on the Java backend (2026-12-15)
 
@@ -68,11 +79,14 @@ private address as a proxy, so a client could forge `X-Forwarded-For` to get a f
 against the production containers (17 views, 0 axe-core violations) and a graceful stop and restart with no data
 lost.
 
-## 6. Still not tested (unchanged)
+## 6. Still not tested
 
-Real AI model, cloud deployment, screen readers, data retention, account deletion and export.
+Real AI model, cloud deployment, screen readers, alert delivery (no Alertmanager), dashboards, traces, data
+retention, account deletion and export. Not run on this machine: promtool, Docker and browsers (CI only).
 
 ## 7. Decision
 
-Fit for a **local demo** of Days 1 to 6 on Java and JavaScript. All six CI jobs passed on 2026-12-15 (Days 1 to 5: run 49488578975; Day 6: run 49502693811).
-Not fit for production: see section 5 and `docs/threat-model.md`.
+Fit for a **local demo** of Days 1 to 7 on Java and JavaScript. All six CI jobs passed on 2026-12-15 (Days 1 to 5: run 49488578975; Day 6: run 49502693811); Day 7 CI: see `day-7-report.md` section 5.
+Not fit for production: no cloud deployment has been tried, the real AI model has never been called, alerts are
+not delivered anywhere, and there is no data retention, export or account deletion (section 6 and
+`docs/threat-model.md`).

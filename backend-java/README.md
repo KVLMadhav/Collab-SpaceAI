@@ -12,14 +12,14 @@ both, with identical status codes, error codes and JSON shapes (see `docs/final-
 
 "Day 1 to Day 5" follows the project's day-by-day plan (the build workbook):
 
-| Day | In the plan                                                                               | Here       |
-| --- | ----------------------------------------------------------------------------------------- | ---------- |
-| 1   | Identity, sessions, workspaces, membership, roles, authorization, sheet catalog, audit    | Built      |
-| 2   | Sheet content schemas, optimistic concurrency, revisions and restore, links and backlinks | Built      |
-| 3   | Real-time editing (WebSocket, Yjs), presence                                              | Built      |
-| 4   | Comments and mentions, notifications and their live stream, invitations, ownership        | Built      |
-| 5   | Workspace-aware AI: search, cited answers, summary, decisions, task proposals             | Built      |
-| 6-7 | Product quality gates, metrics, security and scale checks, deployment                     | **Partly** |
+| Day | In the plan                                                                               | Here  |
+| --- | ----------------------------------------------------------------------------------------- | ----- |
+| 1   | Identity, sessions, workspaces, membership, roles, authorization, sheet catalog, audit    | Built |
+| 2   | Sheet content schemas, optimistic concurrency, revisions and restore, links and backlinks | Built |
+| 3   | Real-time editing (WebSocket, Yjs), presence                                              | Built |
+| 4   | Comments and mentions, notifications and their live stream, invitations, ownership        | Built |
+| 5   | Workspace-aware AI: search, cited answers, summary, decisions, task proposals             | Built |
+| 6-7 | Product quality gates, metrics, security and scale checks, deployment                     | Built |
 
 ## Architecture
 
@@ -173,7 +173,7 @@ The Yjs fixtures in `src/test/resources/yjs` were recorded with the scripts in `
 Node for this module. Regenerate the sheet-mapping fixtures with
 `node backend-java/src/test/node/collab-doc-fixtures.mjs` from the repository root.
 
-Last local run (2026-12-15, Day 6): `mvn -B -ntp verify`, **205 tests, 0 failures, 0 errors, 0 skipped**, against
+Last local run (2026-12-16, Day 7): `mvn -B -ntp verify`, **217 tests, 0 failures, 0 errors, 0 skipped**, against
 local PostgreSQL 16.15 and Redis 7.0.15 through the `CSA_TEST_*` variables. The evaluation set scored 1.0 on
 all four metrics with the fake providers (that measures the fake pipeline, not answer quality). CI runs
 `mvn verify` with Testcontainers in the `java` job of `.github/workflows/ci.yml`, and the `browser` job runs
@@ -186,11 +186,12 @@ the Day 3 to Day 6 browser workflows against this backend.
   refused with a bad-message close instead of being stored. Compaction merges updates by union rather
   than with yjs's own `mergeUpdates`, so the stored bytes can differ from what the `yjs` library would
   write (they decode to the same document).
-- **Cross-instance fan-out** subscribes to a Redis channel pattern per database; it is exercised in tests
-  on one instance only. Flushing a room before a checkpoint or restore waits for a running snapshot.
+- **Cross-instance fan-out** subscribes to a Redis channel pattern per database; `MultiInstanceTest` runs two
+  instances on one machine, never behind a real load balancer. Flushing a room before a checkpoint or restore waits for a running snapshot.
 - **The notification stream notices a logout at its next recheck** (15 s by default), not immediately.
-- **Not built:** `/metrics`, alert rules, OpenAPI docs, fault-injection and crash-recovery tests,
-  benchmarks (these existed for the earlier TypeScript API and were removed with it).
+- **Day 7 (metrics, alert rules, fault-injection, crash-recovery, abuse and two-instance tests, benchmarks)** is
+  built; see `docs/day-7-report.md` and `docs/observability.md`. Alerts are not delivered anywhere (no
+  Alertmanager). **Not built:** OpenAPI docs.
 - **Day 5 was tested with the fake providers only.** No call to a real Claude model and no real
   embeddings service was made; the Anthropic provider compiles against the SDK and is off by default.
   The evaluation numbers measure the fake pipeline, not answer quality.
@@ -200,4 +201,4 @@ the Day 3 to Day 6 browser workflows against this backend.
 - **Validation messages.** Error bodies have one shape (`{"error":{code,message,requestId,details}}`), and
   validation details list each `path` and `message`, but some messages are worded differently from the
   browser-side Zod schemas.
-- **Not load tested beyond a small local run, not security audited, never deployed.**
+- **Load tested on one shared 4-vCPU machine only** (up to 1000 sockets, `docs/measurements/day7-java-realtime.json`); not security audited, never deployed.

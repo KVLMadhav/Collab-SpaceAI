@@ -5,6 +5,7 @@ import com.collabspace.common.ApiException;
 import com.collabspace.identity.Actor;
 import com.collabspace.identity.ActorResolver;
 import jakarta.servlet.http.HttpServletRequest;
+import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.util.Map;
 import java.util.UUID;
@@ -42,13 +43,22 @@ public class CollabSocket extends BinaryWebSocketHandler implements WebSocketCon
   private static final Pattern PATH = Pattern.compile(
       "^/api/v1/collab/workspaces/([0-9a-fA-F-]{36})/sheets/([0-9a-fA-F-]{36})/?$");
   private static final String SETUP = "collab.setup";
+  private static final String PARTIAL = "collab.partial";
+  /**
+   * Tomcat allocates the message buffer for every socket up front, so it stays small: a 1 MB buffer
+   * reserved about 1 GB of heap for 1,000 open sockets (Day 7 load test: out of memory at 500 with a
+   * 1 GB heap). Bigger messages arrive in pieces and are joined below, up to MAX_MESSAGE_BYTES.
+   */
+  static final int FRAME_BUFFER_BYTES = 64 * 1024;
 
   private final CollabHub hub;
   private final ActorResolver actors;
   private final AppProperties props;
+  private final com.collabspace.observability.Metrics metrics;
 
-  public CollabSocket(CollabHub hub, ActorResolver actors, AppProperties props) {
+  public CollabSocket(CollabHub hub, ActorResolver actors, AppProperties props, com.collabspace.observability.Metrics metrics) {
     this.hub = hub;
+    this.metrics = metrics;
     this.actors = actors;
     this.props = props;
   }
@@ -62,9 +72,10 @@ public class CollabSocket extends BinaryWebSocketHandler implements WebSocketCon
   @Bean
   public ServletServerContainerFactoryBean createWebSocketContainer() {
     ServletServerContainerFactoryBean c = new ServletServerContainerFactoryBean();
-    // Bigger frames are refused by the container with close code 1009.
-    c.setMaxBinaryMessageBufferSize(Protocol.MAX_MESSAGE_BYTES);
-    c.setMaxTextMessageBufferSize(64 * 1024);
+    // Messages arrive in pieces of at most this size (see supportsPartialMessages); handleBinaryMessage
+    // joins them and closes with 1009 past MAX_MESSAGE_BYTES. Text messages are not part of the protocol.
+    c.setMaxBinaryMessageBufferSize(FRAME_BUFFER_BYTES);
+    c.setMaxTextMessageBufferSize(1024);
     return c;
   }
 
@@ -119,6 +130,7 @@ public class CollabSocket extends BinaryWebSocketHandler implements WebSocketCon
         ConcurrentWebSocketSessionDecorator.OverflowStrategy.TERMINATE);
     Map<String, Object> a = raw.getAttributes();
     if (!String.valueOf(Protocol.VERSION).equals(a.get("protocol"))) {
+      metrics.collabRejected("PROTOCOL_MISMATCH");
       session.close(new CloseStatus(Protocol.PROTOCOL_MISMATCH, "protocol mismatch"));
       return;
     }
@@ -142,9 +154,49 @@ public class CollabSocket extends BinaryWebSocketHandler implements WebSocketCon
       return;
     }
     ByteBuffer buf = message.getPayload();
-    byte[] bytes = new byte[buf.remaining()];
-    buf.get(bytes);
+    Map<String, Object> a = raw.getAttributes();
+    ByteArrayOutputStream partial = (ByteArrayOutputStream) a.get(PARTIAL);
+    byte[] bytes;
+    if (partial == null && message.isLast()) {
+      if (buf.remaining() > Protocol.MAX_MESSAGE_BYTES) {
+        tooBig(session);
+        return;
+      }
+      bytes = new byte[buf.remaining()];
+      buf.get(bytes);
+    } else {
+      if (partial == null) {
+        partial = new ByteArrayOutputStream(Math.min(2 * buf.remaining(), Protocol.MAX_MESSAGE_BYTES));
+        a.put(PARTIAL, partial);
+      }
+      if (partial.size() + buf.remaining() > Protocol.MAX_MESSAGE_BYTES) {
+        a.remove(PARTIAL);
+        tooBig(session);
+        return;
+      }
+      byte[] chunk = new byte[buf.remaining()];
+      buf.get(chunk);
+      partial.writeBytes(chunk);
+      if (!message.isLast()) {
+        return;
+      }
+      a.remove(PARTIAL);
+      bytes = partial.toByteArray();
+    }
     hub.onFrame(session, s, bytes);
+  }
+
+  @Override
+  public boolean supportsPartialMessages() {
+    return true;
+  }
+
+  private static void tooBig(WebSocketSession session) {
+    try {
+      session.close(new CloseStatus(1009, "message too big"));
+    } catch (java.io.IOException ignored) {
+      // already closing
+    }
   }
 
   @Override
@@ -157,6 +209,7 @@ public class CollabSocket extends BinaryWebSocketHandler implements WebSocketCon
 
   @Override
   public void afterConnectionClosed(WebSocketSession raw, CloseStatus status) {
+    metrics.collabClosed(status.getCode());
     hub.closed((CollabHub.Setup) raw.getAttributes().get(SETUP));
   }
 

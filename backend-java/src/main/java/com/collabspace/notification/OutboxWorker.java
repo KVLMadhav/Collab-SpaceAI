@@ -63,7 +63,8 @@ public class OutboxWorker {
   public record NewNotification(UUID userId, String type, UUID workspaceId, UUID actorId, UUID sheetId, UUID threadId,
                                 Map<String, Object> payload, String key) {}
 
-  public record EventRow(String id, String type, UUID workspaceId, JsonNode payload, String idempotencyKey, int attempts, int maxAttempts) {}
+  public record EventRow(String id, String type, UUID workspaceId, JsonNode payload, String idempotencyKey, int attempts, int maxAttempts,
+                         Instant createdAt) {}
 
   public record Created(UUID userId, String id) {}
 
@@ -93,6 +94,7 @@ public class OutboxWorker {
   private final ExecutorService runner;
   private final ScheduledExecutorService timer;
 
+  private final com.collabspace.observability.Metrics metrics;
   private volatile Supplier<Instant> clock = Instant::now;
   private volatile DoubleSupplier random = Math::random;
   private volatile Hooks hooks = new Hooks() {};
@@ -102,8 +104,9 @@ public class OutboxWorker {
   private volatile boolean stopped;
 
   public OutboxWorker(JdbcTemplate db, TransactionTemplate tx, Policy policy, ObjectMapper mapper, NotifyProperties props,
-                      NotificationStreams streams, Outbox outbox) {
+                      NotificationStreams streams, Outbox outbox, com.collabspace.observability.Metrics metrics) {
     this.db = db;
+    this.metrics = metrics;
     this.tx = tx;
     this.policy = policy;
     this.mapper = mapper;
@@ -157,9 +160,10 @@ public class OutboxWorker {
            SELECT id FROM outbox_events
             WHERE (status = 'pending' AND next_attempt_at <= ?) OR (status = 'processing' AND locked_until <= ?)
             ORDER BY id LIMIT ? FOR UPDATE SKIP LOCKED)
-         RETURNING id::text AS id, event_type, workspace_id, payload::text AS payload, idempotency_key, attempts, max_attempts""",
+         RETURNING id::text AS id, event_type, workspace_id, payload::text AS payload, idempotency_key, attempts, max_attempts, created_at""",
         (rs, n) -> new EventRow(rs.getString("id"), rs.getString("event_type"), rs.getObject("workspace_id", UUID.class),
-            readJson(rs.getString("payload")), rs.getString("idempotency_key"), rs.getInt("attempts"), rs.getInt("max_attempts")),
+            readJson(rs.getString("payload")), rs.getString("idempotency_key"), rs.getInt("attempts"), rs.getInt("max_attempts"),
+            rs.getTimestamp("created_at").toInstant()),
         id, now(), (int) props.outboxLeaseMs(), now(), now(), 20));
     rows.sort(Comparator.comparingLong(r -> Long.parseLong(r.id())));
     return rows;
@@ -199,6 +203,9 @@ public class OutboxWorker {
       return out;
     });
     hooks.afterCommit(ev.id());
+    metrics.outboxJob("done");
+    // Real time, not the settable clock: this measures how long people waited.
+    if (!created.isEmpty() && ev.createdAt() != null) metrics.notificationDelay(java.time.Duration.between(ev.createdAt(), Instant.now()));
     for (Created c : created) streams.publish(c.userId(), c.id());
     return created;
   }
@@ -213,6 +220,7 @@ public class OutboxWorker {
                next_attempt_at = ?::timestamptz + (?::bigint * interval '1 millisecond')
          WHERE id = ?::bigint AND locked_by = ? AND status = 'processing'""", exhausted ? "failed" : "pending", message, now(), delay,
         ev.id(), id);
+    metrics.outboxJob(exhausted ? "dead" : "retry");
     if (exhausted) {
       log.error("outbox: event {} ({}) failed permanently after {} attempts", ev.id(), ev.type(), ev.attempts());
     } else {

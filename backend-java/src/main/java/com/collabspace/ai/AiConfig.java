@@ -7,6 +7,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 
+import com.collabspace.observability.Metrics;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import jakarta.annotation.PreDestroy;
@@ -42,8 +43,10 @@ public class AiConfig {
   }
 
   @Bean
-  public AiIndexer aiIndexer(JdbcTemplate db, PlatformTransactionManager txm, EmbeddingProvider embedder, ObjectMapper mapper) {
+  public AiIndexer aiIndexer(JdbcTemplate db, PlatformTransactionManager txm, EmbeddingProvider embedder, ObjectMapper mapper,
+                             Metrics metrics) {
     indexer = new AiIndexer(db, txm, embedder, mapper, 20);
+    indexer.onResult(metrics::indexRun);
     return indexer;
   }
 

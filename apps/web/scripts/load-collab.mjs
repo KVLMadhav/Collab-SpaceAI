@@ -11,6 +11,7 @@ import * as Y from 'yjs';
 import * as syncProtocol from 'y-protocols/sync';
 import * as encoding from 'lib0/encoding';
 import * as decoding from 'lib0/decoding';
+import { LoadWebSocket } from './ws-client.mjs';
 
 const API = process.env.API_URL ?? 'http://127.0.0.1:4000';
 const [ROOMS = 10, PER_ROOM = 10, RATE = 2, SECONDS = 20] = process.argv.slice(2).map(Number);
@@ -30,7 +31,7 @@ async function http(method, path, body, cookie) {
 
 const users = [];
 for (let i = 0; i < USERS; i++) {
-  const email = `load-${Date.now()}-${i}@example.test`;
+  const email = `load-${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${i}@example.test`;
   const r = await http('POST', '/auth/signup', { email, password: 'correct horse battery staple', displayName: `Load ${i}` });
   if (r.status !== 201) throw new Error(`signup ${r.status} ${JSON.stringify(r.body)}`);
   users.push({ email, cookie: r.cookie, id: r.body.user.id });
@@ -60,7 +61,7 @@ function client(sheetId, user, idx) {
     const t0 = performance.now();
     const doc = new Y.Doc();
     const text = doc.getText('t:text');
-    const sock = new WebSocket(`${API.replace('http', 'ws')}/api/v1/collab/workspaces/${ws}/sheets/${sheetId}?protocol=1`, {
+    const sock = new LoadWebSocket(`${API.replace('http', 'ws')}/api/v1/collab/workspaces/${ws}/sheets/${sheetId}?protocol=1`, {
       headers: { cookie: user.cookie },
     });
     const c = { doc, text, sock, idx, sheetId, connectMs: 0 };
@@ -76,7 +77,7 @@ function client(sheetId, user, idx) {
         for (const m of d.insert.matchAll(/\|(\d+)@(\d+)\|/g)) latencies.push(now - Number(m[2]));
       }
     });
-    // Node's built-in WebSocket (Node 22+) accepts a headers option, which carries the session cookie.
+    // LoadWebSocket (ws-client.mjs) sends the session cookie in the upgrade request.
     sock.binaryType = 'arraybuffer';
     sock.addEventListener('open', () => sock.send(control({ t: 'hello', epoch: null })));
     sock.addEventListener('error', reject);

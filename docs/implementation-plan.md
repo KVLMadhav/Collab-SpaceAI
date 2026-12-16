@@ -83,7 +83,7 @@ Acceptance checks:
 3. The main two-user scenario has a deterministic browser test.
 4. CI and containers let a new developer start the stack with documented commands.
 
-### Day 7: Security, scale, deployment and handover (status in `docs/day-7-report.md`: PASS on the TypeScript version. The Java backend does not yet include the Day 7 metrics, alert rules, fault-injection, crash-recovery and benchmark work: PARTIAL)
+### Day 7: Security, scale, deployment and handover (status in `docs/day-7-report.md`, Java and JavaScript: all four checks PASS; cloud deployment, real AI model and alert delivery NOT TESTED)
 Acceptance checks:
 1. Every PASS in the final report has an exact command and observed evidence.
 2. Security and collaboration-recovery scenarios have clear results and remaining risks.

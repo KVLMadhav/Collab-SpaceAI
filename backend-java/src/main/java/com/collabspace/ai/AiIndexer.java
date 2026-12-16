@@ -14,6 +14,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -161,6 +162,13 @@ public class AiIndexer {
         embedder.model(), workspaceId, workspaceId, limit);
   }
 
+  private volatile Consumer<String> onResult = r -> {};
+
+  /** Receives "indexed", "skipped" or "failed" for each sheet a run looks at (the metrics hook). */
+  public void onResult(Consumer<String> listener) {
+    this.onResult = listener == null ? r -> {} : listener;
+  }
+
   public RunResult runOnce(UUID workspaceId) {
     int indexed = 0;
     int skipped = 0;
@@ -172,18 +180,23 @@ public class AiIndexer {
       Backoff b = backoff.get(s.id());
       if (b != null && b.until() > System.currentTimeMillis()) {
         skipped++;
+        onResult.accept("skipped");
         continue;
       }
       try {
         Integer n = indexSheet(s.workspaceId(), s.id());
-        if (n == null) skipped++;
-        else {
+        if (n == null) {
+          skipped++;
+          onResult.accept("skipped");
+        } else {
           indexed++;
+          onResult.accept("indexed");
           chunks += n;
           backoff.remove(s.id());
         }
       } catch (RuntimeException e) {
         failed++;
+        onResult.accept("failed");
         int failures = (b == null ? 0 : b.failures()) + 1;
         backoff.put(s.id(), new Backoff(System.currentTimeMillis() + Math.min(300_000L, 1000L * (1L << Math.min(failures, 20))), failures));
         // Error class only: messages from providers or SQL could quote content.

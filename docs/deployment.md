@@ -43,8 +43,10 @@ behaviour is marked **assumption** below and must be checked on the first deploy
    from any other `Origin`.
 3. **Database TLS.** `JDBC_DATABASE_URL` uses `sslmode=require` (encrypted, server not verified). Prefer the
    Cloud SQL Java connector or pin the server CA.
-4. **Monitoring.** The Java API has no metrics endpoint; only Cloud Run's own request metrics and logs are
-   available. **Not designed.**
+4. **Monitoring.** The Java API serves Prometheus metrics at `/metrics` behind `METRICS_TOKEN`, and
+   `deploy/observability/` holds the scrape config and 16 alert rules (see `docs/observability.md`). The
+   Terraform does not deploy a Prometheus or Alertmanager on Google Cloud, and no alert is delivered.
+   **Not designed for the cloud.**
 
 ## Release procedure
 

@@ -39,7 +39,9 @@ flowchart LR
 3. **API → model provider.** Workspace text leaves the system. Off by default (fake providers,
    `AI_REAL_CALLS_ENABLED=false`); only permission-filtered evidence is sent, never e-mails or ids.
 4. **Content → model → user.** Workspace text is data, not instructions (prompt injection boundary).
-5. **Operators.** Logs never contain secrets. The API has no metrics or API-docs endpoint.
+5. **Operators.** Logs never contain secrets. `/metrics` answers only the exact bearer token in
+   `METRICS_TOKEN` (or loopback when no token is set); anyone else gets 404, and nginx does not publish it.
+   Metric labels hold no user, workspace or sheet ids. The API has no API-docs endpoint.
 
 ## Attack paths, controls and evidence
 
@@ -68,13 +70,15 @@ flowchart LR
 | Secure headers (web): strict CSP, no framing, no referrer | `docker/security-headers.conf`; CI `containers` job checks the CSP and `X-Frame-Options` headers | **PASS** |
 | Origin policy (REST) | `AuthTest.unsafeRequestsFromAForeignOriginAreRejected` | **PASS** |
 | Cookies: HttpOnly, Secure, SameSite=Strict | `AuthTest.signupSetsHttpOnlyStrictCookiesAndStoresAnArgon2idHash` | **PASS** |
-| Rate limits (global, login, AI) | `GlobalRateLimitTest.theSixthRequestInAMinuteIs429AndHealthChecksAreExempt`; `AuthTest.loginIsRateLimitedPerEmailWithRetryAfter`; `AiTest.perUserRateLimitReturns429WithRetryAfter` | **PASS** |
+| Rate limits (global, login, AI) | `GlobalRateLimitTest.theSixthRequestInAMinuteIs429AndHealthChecksAndMetricsAreExempt`; `AuthTest.loginIsRateLimitedPerEmailWithRetryAfter`; `AiTest.perUserRateLimitReturns429WithRetryAfter` | **PASS** |
 | Log redaction | `AiTest.neverLogsQuestionsEvidenceOrAnswers`. Auth and WebSocket logs: no test | **PASS** (AI) / **NOT TESTED** (other) |
 | Dependency scan | none run on the current dependency set | **NOT TESTED** |
 | Data retention (pruning of revisions, done outbox rows, old notifications) | none | **GAP** |
 | User data export | none | **GAP** |
 | Account deletion | none (sheets can be permanently deleted by managers; audited) | **GAP** |
-| Metrics and alerting | the Java API exposes only `/health/live` and `/health/ready` | **GAP** |
+| Metrics endpoint hidden without the token; no ids or secrets in labels | `MetricsControllerTest`, `MetricsTest.scrapeAfterRealTrafficHasEveryAlertedSeriesAndNoIdsOrSecrets`, CI `containers` job | **PASS** |
+| WebSocket abuse: foreign origin, oversized frame, message flood | `CollabAbuseTest` | **PASS** |
+| Alert delivery to a person (Alertmanager, paging) | rules exist in `deploy/observability/alerts.yml`; nothing delivers them | **GAP** |
 | Malware scanning of uploads | the product has no file uploads | not applicable |
 | Penetration test by a third party, screen-reader audit, load test on real infrastructure | none | **NOT TESTED** |
 

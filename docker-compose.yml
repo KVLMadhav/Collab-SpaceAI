@@ -4,6 +4,8 @@
 #     docker compose up -d postgres redis
 #   Whole stack (Java API, web on http://localhost:8080):
 #     JWT_SECRET=$(openssl rand -hex 32) docker compose --profile app up -d --build --wait
+#   Add Prometheus with the Day 7 alert rules (http://localhost:9090), needs a metrics token:
+#     METRICS_TOKEN=$(openssl rand -hex 24) JWT_SECRET=... docker compose --profile app --profile observability up -d
 #   Reset everything, including the database volume:
 #     docker compose --profile app down -v
 services:
@@ -59,6 +61,8 @@ services:
       AI_EMBEDDING_PROVIDER: ${AI_EMBEDDING_PROVIDER:-fake}
       AI_REAL_CALLS_ENABLED: ${AI_REAL_CALLS_ENABLED:-false}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # GET /metrics needs this bearer token. Empty means loopback only, which no other container is.
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -77,6 +81,26 @@ services:
     depends_on:
       api: { condition: service_healthy }
     restart: unless-stopped
+
+  # Day 7: scrapes the API's /metrics over the compose network and evaluates deploy/observability/alerts.yml.
+  # No Alertmanager here: firing alerts show at http://localhost:9090/alerts.
+  prometheus:
+    profiles: [observability]
+    image: prom/prometheus:v3.5.0
+    environment:
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+    entrypoint: ['/bin/sh', '-c']
+    command:
+      - >-
+        [ -n "$$METRICS_TOKEN" ] || { echo 'METRICS_TOKEN must be set for the observability profile' >&2; exit 1; };
+        printf '%s' "$$METRICS_TOKEN" > /tmp/metrics-token &&
+        exec /bin/prometheus --config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/prometheus
+    volumes:
+      - ./deploy/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/observability/alerts.yml:/etc/prometheus/alerts.yml:ro
+    ports: ['127.0.0.1:${PROMETHEUS_PORT:-9090}:9090']
+    depends_on:
+      api: { condition: service_healthy }
 
 # Only needed behind a TLS-intercepting proxy: EXTRA_CA_CERT=/path/to/ca.pem (an empty file otherwise).
 secrets:

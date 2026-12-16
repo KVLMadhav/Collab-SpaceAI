@@ -19,10 +19,11 @@ import jakarta.servlet.http.HttpServletResponse;
 /**
  * What every request passes through, in this order:
  * correlation ID, security headers (helmet defaults without CSP), the general per-IP Redis rate
- * limit (health checks exempt), the cross-origin check for unsafe methods, and the body size limit.
+ * limit (health checks and the metrics scrape exempt), the cross-origin check for unsafe methods, and the body size limit.
  */
 @Component
-@Order(Ordered.HIGHEST_PRECEDENCE)
+// Right after HttpMetricsFilter, so the requests refused here are counted.
+@Order(Ordered.HIGHEST_PRECEDENCE + 1)
 public class EdgeFilter extends OncePerRequestFilter {
   private static final Set<String> UNSAFE = Set.of("POST", "PUT", "PATCH", "DELETE");
   static final long BODY_LIMIT = 1_000_000;
@@ -47,7 +48,7 @@ public class EdgeFilter extends OncePerRequestFilter {
     securityHeaders(res);
     String path = req.getRequestURI();
     try {
-      if (!path.startsWith("/health/")) {
+      if (!path.startsWith("/health/") && !path.equals("/metrics")) {
         RateLimiter.Result r = limiter.hit("rl:global:" + req.getRemoteAddr(), props.rateLimitMax(), 60);
         res.setHeader("x-ratelimit-limit", String.valueOf(props.rateLimitMax()));
         res.setHeader("x-ratelimit-remaining", String.valueOf(Math.max(0, props.rateLimitMax() - r.count())));
@@ -67,9 +68,11 @@ public class EdgeFilter extends OncePerRequestFilter {
     } catch (ApiException e) {
       if (!res.isCommitted()) errors.write(req, res, e);
     } catch (org.springframework.dao.DataAccessException e) {
-      // Fail closed: no Redis, no requests.
-      logger.error("rate limiter unavailable", e);
-      if (!res.isCommitted()) errors.write(req, res, new ApiException(500, "INTERNAL_ERROR", "Something went wrong"));
+      // Fail closed: no Redis, no requests. 503 (not 500): the request was fine, a dependency is down, retry later.
+      logger.error("rate limiter unavailable: " + e.getClass().getSimpleName());
+      if (!res.isCommitted()) {
+        errors.write(req, res, new ApiException(503, "SERVICE_UNAVAILABLE", "A required service is unavailable, retry shortly"));
+      }
     }
   }
 

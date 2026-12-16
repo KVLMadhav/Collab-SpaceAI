@@ -150,8 +150,11 @@ jobs:
           # Later steps restart the API, so the secret goes into the job environment too.
           JWT_SECRET="$(openssl rand -hex 32)"
           echo "JWT_SECRET=$JWT_SECRET" >> "$GITHUB_ENV"
-          export JWT_SECRET
-          docker compose --profile app up -d --build --wait --wait-timeout 240
+          METRICS_TOKEN="$(openssl rand -hex 24)"
+          echo "::add-mask::$METRICS_TOKEN"
+          echo "METRICS_TOKEN=$METRICS_TOKEN" >> "$GITHUB_ENV"
+          export JWT_SECRET METRICS_TOKEN
+          docker compose --profile app --profile observability up -d --build --wait --wait-timeout 240
           curl -sf http://localhost:8080/healthz
           # The app shell carries the strict Content-Security-Policy and framing protection.
           curl -sfI http://localhost:8080/ | grep -i "content-security-policy: default-src 'self'; script-src 'self'"
@@ -159,6 +162,25 @@ jobs:
           # The Java API is ready (database + Redis) and answers through nginx.
           docker compose --profile app exec -T api curl -sf http://127.0.0.1:4000/health/ready
           curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8080/api/v1/auth/me | grep -q 401
+      - name: Day 7 metrics need the token, and Prometheus scrapes them with the alert rules loaded
+        run: |
+          code() { docker compose --profile app exec -T api curl -s -o /dev/null -w '%{http_code}' "$@" http://127.0.0.1:4000/metrics; }
+          test "$(code)" = 404
+          test "$(code -H 'Authorization: Bearer wrong')" = 404
+          docker compose --profile app exec -T api curl -sf -H "Authorization: Bearer $METRICS_TOKEN" http://127.0.0.1:4000/metrics > metrics.txt
+          grep -q '^csa_http_requests_total' metrics.txt
+          grep -q '^csa_collab_persist_lag_seconds' metrics.txt
+          grep -q '^hikaricp_connections_pending' metrics.txt
+          # nginx publishes /api/ only, so /metrics never reaches the API from outside.
+          ! curl -s http://localhost:8080/metrics | grep -q 'csa_http_requests_total'
+          for i in $(seq 1 30); do
+            curl -s http://localhost:9090/api/v1/targets | grep -q '"health":"up"' && break
+            sleep 2
+          done
+          curl -s http://localhost:9090/api/v1/targets | grep -q '"health":"up"'
+          rules=$(curl -s http://localhost:9090/api/v1/rules | grep -o '"type":"alerting"' | wc -l)
+          echo "alert rules loaded: $rules"
+          test "$rules" -eq "$(grep -c '      - alert:' deploy/observability/alerts.yml)"
       - name: A client cannot pick its own address with X-Forwarded-For
         run: |
           remaining() { curl -s -o /dev/null -D - -H "X-Forwarded-For: $1" http://localhost:8080/api/v1/auth/me | tr -d '\r' | awk -F': ' 'tolower($1)=="x-ratelimit-remaining"{print $2}'; }
@@ -192,7 +214,7 @@ jobs:
           curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8080/api/v1/auth/me | grep -q 401
       - name: Logs and evidence on failure
         if: failure()
-        run: docker compose --profile app logs --no-color --tail 300
+        run: docker compose --profile app --profile observability logs --no-color --tail 300
       - name: Upload failure evidence
         if: failure()
         uses: actions/upload-artifact@v4
@@ -203,7 +225,7 @@ jobs:
           retention-days: 7
       - name: Stop (graceful) and reset
         if: always()
-        run: docker compose --profile app down -v
+        run: docker compose --profile app --profile observability down -v
 
   deploy-config:
     name: Deployment config
@@ -218,3 +240,10 @@ jobs:
           terraform fmt -check -diff
           terraform init -backend=false -input=false
           terraform validate
+      - name: Alert rules are valid and their unit tests pass (promtool)
+        run: |
+          img=prom/prometheus:v3.5.0
+          docker run --rm -v "$PWD/deploy/observability:/o:ro" --entrypoint promtool "$img" check rules /o/alerts.yml
+          docker run --rm -v "$PWD/deploy/observability:/o:ro" --entrypoint promtool "$img" test rules /o/alerts.test.yml
+          docker run --rm -v "$PWD/deploy/observability:/etc/prometheus:ro" --entrypoint /bin/sh "$img" \
+            -c 'printf x > /tmp/metrics-token && promtool check config /etc/prometheus/prometheus.yml'

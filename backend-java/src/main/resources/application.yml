@@ -87,6 +87,22 @@ csa:
     indexer-enabled: ${AI_INDEXER_ENABLED:true}
     indexer-poll-ms: ${AI_INDEXER_POLL_MS:2000}
     anthropic-api-key: ${ANTHROPIC_API_KEY:}
+  # Day 7: GET /metrics (Prometheus text). With a token, a scrape must send "Authorization: Bearer <token>".
+  # With no token, only loopback clients may scrape. Everyone else gets 404.
+  metrics-token: ${METRICS_TOKEN:}
+
+# Day 7: Micrometer feeds the custom /metrics route. Actuator's own HTTP endpoints stay off,
+# and its http.server.requests timer is off because HttpMetricsFilter records low-cardinality routes itself.
+management:
+  server:
+    port: -1
+  endpoints:
+    web:
+      exposure:
+        exclude: '*'
+  metrics:
+    enable:
+      http.server.requests: false
 
 logging:
   level:

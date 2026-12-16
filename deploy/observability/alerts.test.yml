@@ -1,0 +1,72 @@
+# promtool unit tests for alerts.yml:
+#   docker run --rm -v "$PWD/deploy/observability:/o" --entrypoint promtool prom/prometheus test rules /o/alerts.test.yml
+rule_files: [alerts.yml]
+evaluation_interval: 30s
+tests:
+  - interval: 30s
+    input_series:
+      - series: 'csa_collab_persist_lag_seconds{instance="a"}'
+        values: '0 0 45 60 75 90 105 120 135'
+      - series: 'csa_outbox_dead_letters{instance="a"}'
+        values: '0 0 1 1 1'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: CollabPersistLag
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: CollabPersistLag
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: 'Live edits have not reached PostgreSQL for more than 30 s'
+              reason: 'Edits are only in instance memory and in browsers. An instance crash now loses acknowledged-to-peers but unsaved work.'
+              runbook: 'docs/observability.md#collabpersistlag'
+      - eval_time: 2m
+        alertname: OutboxDeadLetters
+        exp_alerts:
+          - exp_labels: { severity: ticket }
+            exp_annotations:
+              summary: 'Notification events failed permanently after all retries'
+              reason: 'Those mentions/assignments never reached anyone. They need an operator decision (requeue or drop).'
+              runbook: 'docs/observability.md#outboxdeadletters'
+  - interval: 1m
+    input_series:
+      - series: 'csa_http_requests_total{status="2xx",route="/x",method="GET"}'
+        values: '0+100x20'
+      - series: 'csa_http_requests_total{status="5xx",route="/x",method="GET"}'
+        values: '0+10x20'
+    alert_rule_test:
+      - eval_time: 16m
+        alertname: HighServerErrorRate
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: 'More than 2% of API requests fail with 5xx'
+              reason: 'Usually a dependency (PostgreSQL or Redis) is down; Redis down makes the shared rate limiter fail closed.'
+              runbook: 'docs/observability.md#highservererrorrate'
+  - interval: 1m
+    input_series:
+      - series: 'hikaricp_connections_pending{pool="HikariPool-1",instance="a"}'
+        values: '0 0 3 3 3 3 3 3 3 3'
+      - series: 'csa_api_errors_total{code="NOT_FOUND",instance="a"}'
+        values: '0+600x20'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: DatabasePoolExhausted
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: DatabasePoolExhausted
+        exp_alerts:
+          - exp_labels: { severity: ticket }
+            exp_annotations:
+              summary: 'Requests have been waiting for a PostgreSQL connection for 5 minutes'
+              reason: 'All pooled connections are busy: every REST call and every live-edit save queues behind them, then times out after 5 s.'
+              runbook: 'docs/observability.md#databasepoolexhausted'
+      - eval_time: 16m
+        alertname: AuthorizationDenialSpike
+        exp_alerts:
+          - exp_labels: { severity: ticket }
+            exp_annotations:
+              summary: 'Sustained authorization denials (more than 5 per second for 10 minutes)'
+              reason: 'Possible ID guessing or a broken client. Outsiders get 404 by design, so this is the signal for enumeration.'
+              runbook: 'docs/observability.md#authorizationdenialspike'

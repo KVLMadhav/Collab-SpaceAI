@@ -56,7 +56,9 @@ HEALTHCHECK --interval=10s --timeout=3s --start-period=40s --retries=5 \
   CMD curl -sf "http://127.0.0.1:${PORT}/health/ready" > /dev/null || exit 1
 # SIGTERM -> Spring finishes in-flight requests, then closes WebSocket rooms, the pool and Redis.
 STOPSIGNAL SIGTERM
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app/app.jar"]
+# Exit on OutOfMemoryError so the container restarts: the Day 7 load test showed a JVM that survives one
+# keeps running without its connection acceptor and answers nothing.
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-XX:+ExitOnOutOfMemoryError", "-jar", "/app/app.jar"]
 
 FROM nginx:1.27-alpine AS web
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf

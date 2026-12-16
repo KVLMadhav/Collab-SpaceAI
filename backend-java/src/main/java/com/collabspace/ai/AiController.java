@@ -2,7 +2,10 @@ package com.collabspace.ai;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -13,9 +16,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.collabspace.common.ApiException;
 import com.collabspace.common.Check;
 import com.collabspace.common.JsText;
 import com.collabspace.identity.Auth;
+import com.collabspace.observability.Metrics;
 import com.collabspace.sheets.content.ContentSchemas;
 import com.fasterxml.jackson.databind.JsonNode;
 
@@ -34,9 +39,27 @@ public class AiController {
   static final int DEFAULT_RESULTS = 8;
 
   private final AiService ai;
+  private final Metrics metrics;
 
-  public AiController(AiService ai) {
+  public AiController(AiService ai, Metrics metrics) {
     this.ai = ai;
+    this.metrics = metrics;
+  }
+
+  /** Counts and times one assistant call. The result label is a fixed word, never the question or answer. */
+  private <T> T timed(String kind, Supplier<T> call, Function<T, String> result) {
+    long started = System.nanoTime();
+    String label = "error";
+    try {
+      T out = call.get();
+      label = result.apply(out);
+      return out;
+    } catch (ApiException e) {
+      label = e.code().toLowerCase(Locale.ROOT);
+      throw e;
+    } finally {
+      metrics.aiRequest(kind, label, System.nanoTime() - started);
+    }
   }
 
   @GetMapping("/status")
@@ -72,7 +95,8 @@ public class AiController {
     String question = c.string(body, "question", 1, QUESTION_MAX, true, true);
     c.strict(body, "question");
     c.done();
-    return ai.ask(auth.actor(), ws, question, CancelToken.NONE);
+    return timed("ask", () -> ai.ask(auth.actor(), ws, question, CancelToken.NONE),
+        a -> "insufficient_evidence".equals(a.status()) ? "insufficient_evidence" : "ok");
   }
 
   @PostMapping("/summary")
@@ -80,7 +104,7 @@ public class AiController {
     Check c = new Check();
     UUID ws = c.uuidParam("workspaceId", workspaceId);
     c.done();
-    return ai.summary(auth.actor(), ws, CancelToken.NONE);
+    return timed("summary", () -> ai.summary(auth.actor(), ws, CancelToken.NONE), s -> "ok");
   }
 
   @PostMapping("/decisions")
@@ -88,7 +112,7 @@ public class AiController {
     Check c = new Check();
     UUID ws = c.uuidParam("workspaceId", workspaceId);
     c.done();
-    return ai.decisions(auth.actor(), ws, CancelToken.NONE);
+    return timed("decisions", () -> ai.decisions(auth.actor(), ws, CancelToken.NONE), d -> "ok");
   }
 
   @PostMapping("/task-proposals")
@@ -99,7 +123,7 @@ public class AiController {
     String focus = c.string(body, "focus", 1, QUESTION_MAX, true, false);
     c.strict(body, "focus");
     c.done();
-    return ai.proposeTasks(auth.actor(), ws, focus, CancelToken.NONE);
+    return timed("task_proposals", () -> ai.proposeTasks(auth.actor(), ws, focus, CancelToken.NONE), p -> "ok");
   }
 
   @PostMapping("/task-proposals/{proposalId}/accept")

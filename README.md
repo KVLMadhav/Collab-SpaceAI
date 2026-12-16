@@ -31,8 +31,9 @@ Most "collaborative app" demos stop at a shared text box. This one goes after th
   confirmation.
 - **Reliable notifications.** Business changes and notification events commit in one transaction (outbox);
   a leased, retrying worker delivers each notification once, with dead letters and a live stream.
-- **Engineering hygiene.** Argon2id, rotating refresh tokens with reuse detection, strict CSP, 205 Java tests
-  against real PostgreSQL and Redis, browser workflows and container start-up in CI.
+- **Engineering hygiene.** Argon2id, rotating refresh tokens with reuse detection, strict CSP, 217 Java tests
+  against real PostgreSQL and Redis (including database and Redis outages and a crash while people type),
+  Prometheus metrics with 16 alert rules, browser workflows and container start-up in CI.
 
 Built in daily milestones, each with a written report that labels every claim **PASS**, **FAIL** or
 **NOT TESTED**.
@@ -49,19 +50,19 @@ Captured from the local dev servers with the demo seed (`pnpm seed:demo`). The U
 
 ## Features, milestone by milestone
 
-| Day | Milestone                    | What it added                                                                                                                                                                                       | Report                                                                            |
-| --- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| 1   | Identity and workspaces      | Sign-up/login with Argon2id, HttpOnly cookies and refresh rotation; workspaces with Owner/Editor/Viewer roles; sheet catalog (create, rename, move, duplicate, archive, restore, delete); audit log | [Day 1](docs/day-1-report.md)                                                     |
-| 2   | Sheet content                | Validated content for **rich text, table, task board, diagram and note**; editors for all five; optimistic concurrency; version history with restore; links and backlinks; focus view               | [Day 2](docs/day-2-report.md)                                                     |
-| 3   | Real-time collaboration      | Yjs CRDT co-editing over authenticated WebSocket rooms; live cursors and presence; offline edits and reconnect; restore epochs so stale clients cannot overwrite a restore                          | [Day 3](docs/day-3-report.md)                                                     |
-| 4   | Discussion and notifications | Anchored comment threads, @mentions, task assignment history, invitations, ownership transfer; notifications through a transactional outbox with retrying workers, dead letters and a live stream   | [Day 4](docs/day-4-report.md)                                                     |
-| 5   | Workspace-aware AI           | Permission-filtered hybrid search (Postgres full text + vectors); cited answers, summaries, open-decision detection, task suggestions that need confirmation                                        | [Day 5](docs/day-5-report.md)                                                     |
-| 6   | Product quality              | Accessible workflows (axe-core: 17 views, 0 violations), two-user browser tests (also against the production containers), graceful shutdown and trusted-proxy rules in Java, Compose, CI, demo seed | [Day 6](docs/day-6-report.md)                                                     |
-| 7   | Hardening and handover       | Threat model, Google Cloud Terraform (validated, **not applied**). The first version's metrics, alerts, fault injection and benchmarks are not in the Java backend                                  | [Day 7](docs/day-7-report.md) · [Verification](docs/final-verification-report.md) |
+| Day | Milestone                    | What it added                                                                                                                                                                                                                                          | Report                                                                            |
+| --- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| 1   | Identity and workspaces      | Sign-up/login with Argon2id, HttpOnly cookies and refresh rotation; workspaces with Owner/Editor/Viewer roles; sheet catalog (create, rename, move, duplicate, archive, restore, delete); audit log                                                    | [Day 1](docs/day-1-report.md)                                                     |
+| 2   | Sheet content                | Validated content for **rich text, table, task board, diagram and note**; editors for all five; optimistic concurrency; version history with restore; links and backlinks; focus view                                                                  | [Day 2](docs/day-2-report.md)                                                     |
+| 3   | Real-time collaboration      | Yjs CRDT co-editing over authenticated WebSocket rooms; live cursors and presence; offline edits and reconnect; restore epochs so stale clients cannot overwrite a restore                                                                             | [Day 3](docs/day-3-report.md)                                                     |
+| 4   | Discussion and notifications | Anchored comment threads, @mentions, task assignment history, invitations, ownership transfer; notifications through a transactional outbox with retrying workers, dead letters and a live stream                                                      | [Day 4](docs/day-4-report.md)                                                     |
+| 5   | Workspace-aware AI           | Permission-filtered hybrid search (Postgres full text + vectors); cited answers, summaries, open-decision detection, task suggestions that need confirmation                                                                                           | [Day 5](docs/day-5-report.md)                                                     |
+| 6   | Product quality              | Accessible workflows (axe-core: 17 views, 0 violations), two-user browser tests (also against the production containers), graceful shutdown and trusted-proxy rules in Java, Compose, CI, demo seed                                                    | [Day 6](docs/day-6-report.md)                                                     |
+| 7   | Hardening and handover       | Prometheus metrics and 16 alert rules, fault injection (PostgreSQL and Redis cut), crash recovery under SIGKILL, abuse and two-instance tests, benchmarks and 1000-socket load runs, threat model, Google Cloud Terraform (validated, **not applied**) | [Day 7](docs/day-7-report.md) · [Verification](docs/final-verification-report.md) |
 
-Days 1 to 6 run on the Java backend and the JavaScript web app. The Day 1 to Day 5 reports were written for the
+Days 1 to 7 run on the Java backend and the JavaScript web app. The Day 1 to Day 5 reports were written for the
 first version of the project (a TypeScript API and web app, since replaced); each says so at the top. The Day 6
-report was written for the Java and JavaScript stack.
+and Day 7 reports were written for the Java and JavaScript stack.
 
 ## Architecture
 
@@ -98,9 +99,12 @@ passed; **NOT TESTED** means it did not run.
 | --------------------------------------------------------------------------------------------------------------------------- | -------------- |
 | Format and lint (`pnpm format:check && pnpm lint`)                                                                          | **PASS**       |
 | Web and shared tests (`pnpm test`: shared 38, web 40) and production build                                                  | **PASS**       |
-| Java backend tests against real PostgreSQL and Redis (`mvn verify`: 205 tests, including the AI evaluation set)             | **PASS**       |
+| Java backend tests against real PostgreSQL and Redis (`mvn verify`: 217 tests, including the AI evaluation set)             | **PASS**       |
 | Same API contract as the removed TypeScript API (89 web-app calls compared)                                                 | **PASS**       |
 | Browser workflows (Day 3 to Day 6, two users, axe-core accessibility scans) and container start-up against the Java backend | **PASS** (CI)  |
+| Metrics scrape, alert rules (`promtool`) and Prometheus loading them                                                        | **PASS** (CI)  |
+| Day 7 load runs: 1000 WebSockets in 100 rooms all converge, on one machine                                                  | **PASS**       |
+| Alert delivery to a person                                                                                                  | **NOT TESTED** |
 | Real AI model (Claude) answers and prompt-injection resistance                                                              | **NOT TESTED** |
 | Cloud deployment                                                                                                            | **NOT TESTED** |
 | Screen reader (NVDA / VoiceOver)                                                                                            | **NOT TESTED** |
@@ -111,8 +115,8 @@ This is a **local portfolio demo**, not a production service. Specifically:
 
 - **No real AI model was ever called.** All AI behaviour is verified with deterministic fake providers. A Claude provider exists (`AI_CHAT_PROVIDER=anthropic`) but has never been run.
 - **Never deployed.** The Google Cloud Terraform passes `terraform validate` but has never been applied.
-- **No metrics or alerting.** The Java API has health endpoints and logs only.
-- **No fault-injection, crash-recovery or load tests** for the Java backend beyond one small local WebSocket run.
+- **Alerts go nowhere.** `/metrics` and 16 alert rules exist and are checked in CI, but no Alertmanager, dashboards or tracing are set up.
+- **Load numbers are from one shared 4-vCPU machine** (API, database, Redis and load generator together), not a capacity claim.
 - **Accessibility is automated-only.** axe-core checks run in the browser workflow; no screen-reader testing was done.
 - **No data lifecycle.** No retention jobs, account deletion or data export, so it is not GDPR-ready.
 - **No external security review.** The security tests were written by the same author as the code.

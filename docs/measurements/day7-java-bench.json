@@ -1,0 +1,164 @@
+{
+  "environment": {
+    "measuredAt": "2026-12-16T06:49:40.821Z",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "cpus": 4,
+    "memoryGb": 17,
+    "node": "v22.23.5",
+    "api": "Java 21 / Spring Boot backend (backend-java), started from the packaged jar",
+    "note": "API, PostgreSQL, Redis and this load generator all ran on the same machine. Local numbers only."
+  },
+  "config": {
+    "WORKSPACES": 50,
+    "SHEETS_PER_WS": 5,
+    "TABLE_ROWS": 1000,
+    "REQUESTS": 1000,
+    "CONCURRENCY": 10
+  },
+  "data": {
+    "workspaces": 50,
+    "sheets": 251,
+    "largeTableRows": 1000,
+    "largeTableJsonBytes": 202561,
+    "setupSeconds": 4.9
+  },
+  "api": {
+    "listSheets": {
+      "n": 1000,
+      "p50": 14.7,
+      "p95": 28.4,
+      "p99": 43.2,
+      "max": 54.2,
+      "errors": 0,
+      "throughputPerSecond": 624.7,
+      "unit": "ms"
+    },
+    "getSmallContent": {
+      "n": 1000,
+      "p50": 14.9,
+      "p95": 29.3,
+      "p99": 39.4,
+      "max": 52.8,
+      "errors": 0,
+      "throughputPerSecond": 622,
+      "unit": "ms"
+    },
+    "getLargeTable": {
+      "n": 200,
+      "p50": 84.6,
+      "p95": 148.6,
+      "p99": 183.2,
+      "max": 193.8,
+      "errors": 0,
+      "throughputPerSecond": 112.6,
+      "unit": "ms"
+    }
+  },
+  "saves": {
+    "restSave": {
+      "n": 100,
+      "p50": 7,
+      "p95": 14.3,
+      "p99": 15.2,
+      "max": 15.2,
+      "errors": 0,
+      "throughputPerSecond": 128.5,
+      "unit": "ms"
+    },
+    "checkpointRevision": {
+      "n": 50,
+      "p50": 8.5,
+      "p95": 12.4,
+      "p99": 17.7,
+      "max": 17.7,
+      "errors": 0,
+      "throughputPerSecond": 117.2,
+      "unit": "ms"
+    }
+  },
+  "indexing": {
+    "sheets": 251,
+    "indexed": 251,
+    "stillStale": 0,
+    "secondsUntilAllIndexed": 16.2,
+    "note": "measured from the end of data setup; the in-process indexer had already started on early sheets"
+  },
+  "search": {
+    "n": 300,
+    "p50": 18,
+    "p95": 35.4,
+    "p99": 97.1,
+    "max": 97.3,
+    "errors": 0,
+    "throughputPerSecond": 470.7,
+    "unit": "ms"
+  },
+  "assistantAskFakeProvider": {
+    "n": 50,
+    "p50": 27.2,
+    "p95": 39.9,
+    "p99": 79.7,
+    "max": 79.7,
+    "errors": 0,
+    "throughputPerSecond": 34.2,
+    "unit": "ms"
+  },
+  "notificationDelay": {
+    "n": 30,
+    "p50": 26.4,
+    "p95": 36.5,
+    "p99": 51.3,
+    "max": 51.3,
+    "unit": "ms",
+    "note": "comment POST -> mention visible in the member unread count (the outbox worker is woken after the comment commits; OUTBOX_POLL_MS, default 1000, is only the fallback poll)"
+  },
+  "liveSaveAck": {
+    "n": 20,
+    "p50": 51.9,
+    "p95": 112.5,
+    "p99": 112.5,
+    "max": 112.5,
+    "unit": "ms",
+    "note": "edit sent -> \"saved\" acknowledgement (the edit is in the durable update log); COLLAB_PERSIST_DELAY_MS batches writes (default 100)"
+  },
+  "snapshotGrowth": {
+    "rows": [
+      {
+        "edits": 250,
+        "logBytes": 4536,
+        "logRows": 59,
+        "crdtSnapshotBytes": 33,
+        "headBytes": 1763
+      },
+      {
+        "edits": 500,
+        "logBytes": 9558,
+        "logRows": 119,
+        "crdtSnapshotBytes": 33,
+        "headBytes": 2052
+      },
+      {
+        "edits": 750,
+        "logBytes": 14666,
+        "logRows": 179,
+        "crdtSnapshotBytes": 33,
+        "headBytes": 2052
+      },
+      {
+        "edits": 1000,
+        "logBytes": 3345,
+        "logRows": 40,
+        "crdtSnapshotBytes": 2077,
+        "headBytes": 2052
+      },
+      {
+        "afterRoomUnload": true,
+        "logBytes": 0,
+        "logRows": 0,
+        "crdtSnapshotBytes": 2077,
+        "headBytes": 2052
+      }
+    ],
+    "note": "One note edited 1000 times, keeping the text near 2 KB (old text deleted). logBytes/logRows: the durable update log, folded into the CRDT snapshot by compaction; crdtSnapshotBytes: the stored Yjs document; headBytes: the REST copy."
+  }
+}
