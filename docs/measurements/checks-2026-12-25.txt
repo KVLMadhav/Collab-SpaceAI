@@ -62,3 +62,4 @@ Run 51751338213: FAILED. Dependency scan: 36 advisories in Java libraries. Day 6
   Cause: a remote edit drawn between key down and key up moved the caret back. Fixed; 0 of 40 rounds wrong in Chrome afterwards.
 Run 51752022495: the browser job could not download the Spring Boot parent (HTTP 429 from Maven Central); its tests did not run.
 Tests now: 234 Java, 87 JavaScript (38 shared, 49 web).
+Run 51753377226 (commit 0df8903), after all fixes: all seven jobs PASS. Later commits change documents only.
