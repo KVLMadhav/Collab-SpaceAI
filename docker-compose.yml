@@ -4,8 +4,8 @@
 #     docker compose up -d postgres redis
 #   Whole stack (Java API, web on http://localhost:8080):
 #     JWT_SECRET=$(openssl rand -hex 32) docker compose --profile app up -d --build --wait
-#   Add Prometheus with the Day 7 alert rules (http://localhost:9090), needs a metrics token:
-#     METRICS_TOKEN=$(openssl rand -hex 24) JWT_SECRET=... docker compose --profile app --profile observability up -d
+#   Add Prometheus (:9090), Alertmanager (:9093) and Grafana (:3000). Needs a metrics token and a place for alerts:
+#     METRICS_TOKEN=$(openssl rand -hex 24) ALERT_WEBHOOK_URL=https://... JWT_SECRET=... docker compose --profile app --profile observability up -d
 #   Add real local embeddings (Ollama, about 0.7 GB RAM; the model is downloaded once):
 #     docker compose --profile embeddings up -d ollama && docker compose exec ollama ollama pull nomic-embed-text
 #     AI_EMBEDDING_PROVIDER=ollama AI_EMBEDDING_URL=http://ollama:11434 AI_EMBEDDING_MODEL=nomic-embed-text \
@@ -98,7 +98,7 @@ services:
     restart: unless-stopped
 
   # Day 7: scrapes the API's /metrics over the compose network and evaluates deploy/observability/alerts.yml.
-  # No Alertmanager here: firing alerts show at http://localhost:9090/alerts.
+  # Firing alerts show at http://localhost:9090/alerts and go to Alertmanager below.
   prometheus:
     profiles: [observability]
     image: prom/prometheus:v3.5.0
@@ -116,6 +116,43 @@ services:
     ports: ['127.0.0.1:${PROMETHEUS_PORT:-9090}:9090']
     depends_on:
       api: { condition: service_healthy }
+
+  # Sends firing and resolved alerts to ALERT_WEBHOOK_URL. The URL can contain a secret, so it is written to a file
+  # and never appears in the configuration. Without a URL the container refuses to start: silent alerts are worse.
+  alertmanager:
+    profiles: [observability]
+    image: prom/alertmanager:v0.28.1
+    environment:
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+    entrypoint: ['/bin/sh', '-c']
+    command:
+      - >-
+        [ -n "$$ALERT_WEBHOOK_URL" ] || { echo 'ALERT_WEBHOOK_URL must be set for the observability profile' >&2; exit 1; };
+        printf '%s' "$$ALERT_WEBHOOK_URL" > /tmp/webhook-url &&
+        exec /bin/alertmanager --config.file=/etc/alertmanager/alertmanager.yml --storage.path=/alertmanager
+    volumes:
+      - ./deploy/observability/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    # Lets http://host.docker.internal:<port> reach a receiver on this machine (scripts/alert-sink.mjs).
+    extra_hosts: ['host.docker.internal:host-gateway']
+    ports: ['127.0.0.1:${ALERTMANAGER_PORT:-9093}:9093']
+
+  # Read-only dashboard at http://localhost:3000, reachable from this machine only. There is no login to guess.
+  grafana:
+    profiles: [observability]
+    image: grafana/grafana:12.1.0
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: 'true'
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_DISABLE_LOGIN_FORM: 'true'
+      GF_AUTH_BASIC_ENABLED: 'false'
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+      GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: 'false'
+      GF_PLUGINS_PREINSTALL_DISABLED: 'true'
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/provisioning/dashboards/collab.json
+    volumes:
+      - ./deploy/observability/grafana:/etc/grafana/provisioning:ro
+    ports: ['127.0.0.1:${GRAFANA_PORT:-3000}:3000']
 
 # Only needed behind a TLS-intercepting proxy: EXTRA_CA_CERT=/path/to/ca.pem (an empty file otherwise).
 secrets:

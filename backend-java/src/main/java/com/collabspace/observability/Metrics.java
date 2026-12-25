@@ -23,6 +23,7 @@ import io.micrometer.core.instrument.Timer;
 @Component
 public class Metrics {
   private static final Duration[] HTTP_BUCKETS = seconds(0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5);
+  private static final Duration[] EDIT_BUCKETS = seconds(0.01, 0.025, 0.05, 0.1, 0.15, 0.2, 0.3, 0.5, 1, 2.5, 5, 30);
   private static final Duration[] DELAY_BUCKETS = seconds(0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30, 60, 300);
   private static final Duration[] AI_BUCKETS = seconds(0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 20, 60);
 
@@ -30,6 +31,7 @@ public class Metrics {
   private final Counter collabOpened;
   private final Counter collabUpdates;
   private final Counter collabPersistFailures;
+  private final Timer collabEditSaved;
 
   public Metrics(MeterRegistry registry) {
     this.registry = registry;
@@ -38,6 +40,9 @@ public class Metrics {
     this.collabUpdates = Counter.builder("csa.collab.updates").description("Document updates applied from clients").register(registry);
     this.collabPersistFailures = Counter.builder("csa.collab.persist.failures")
         .description("Failed writes of the CRDT update log (retried)").register(registry);
+    this.collabEditSaved = Timer.builder("csa.collab.edit.save.duration")
+        .description("Time from a live edit reaching this instance to its commit in PostgreSQL, when it is acknowledged as saved")
+        .serviceLevelObjectives(EDIT_BUCKETS).register(registry);
     // Series the alert rules read start at zero, so a rule sees "no failures yet" instead of "no data".
     collabSnapshotCounter("validation");
     collabSnapshotCounter("error");
@@ -97,6 +102,10 @@ public class Metrics {
   public void collabUpdateError(String reason) {
     Counter.builder("csa.collab.update.errors").description("Client messages that were refused (bad message, read only, rate limited)")
         .tag("reason", reason).register(registry).increment();
+  }
+
+  public void collabEditSaved(long millis) {
+    collabEditSaved.record(Duration.ofMillis(Math.max(0, millis)));
   }
 
   public void collabPersistFailure() {

@@ -54,8 +54,9 @@ class MetricsTest extends IntegrationTest {
     assertThat(s.status).isEqualTo(200);
     assertThat(s.contentType).startsWith("text/plain");
 
-    // Every csa_* series an alert rule reads is present (zero is fine; "no data" would silence the rule).
-    String rules = Files.readString(Path.of("../deploy/observability/alerts.yml"));
+    // Every csa_* series an alert rule or the dashboard reads is present (zero is fine; "no data" would silence the rule).
+    String rules = Files.readString(Path.of("../deploy/observability/alerts.yml"))
+        + Files.readString(Path.of("../deploy/observability/grafana/dashboards/collab.json"));
     Set<String> used = new TreeSet<>();
     Matcher m = Pattern.compile("\\b(csa_[a-z_]+)").matcher(rules);
     while (m.find()) used.add(m.group(1));

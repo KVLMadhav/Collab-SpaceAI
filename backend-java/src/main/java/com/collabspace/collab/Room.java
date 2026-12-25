@@ -199,6 +199,8 @@ public final class Room {
         hub.resetRoom(sheetId, null);
         return;
       }
+      long savedAt = System.currentTimeMillis();
+      for (Pending p : batch) hub.metrics.collabEditSaved(savedAt - p.at());
       boolean compactNow;
       synchronized (this) {
         rowsSinceCompact++;

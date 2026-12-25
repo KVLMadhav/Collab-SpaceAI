@@ -1,0 +1,14 @@
+# One receiver for everything. The address comes from ALERT_WEBHOOK_URL (see docker-compose.yml).
+# Phone push without an account: ALERT_WEBHOOK_URL=https://ntfy.sh/<long-random-topic>?template=alertmanager
+# Anyone who knows an ntfy.sh topic can read it, so treat the topic like a password.
+route:
+  receiver: webhook
+  group_by: [alertname]
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 4h
+receivers:
+  - name: webhook
+    webhook_configs:
+      - url_file: /tmp/webhook-url
+        send_resolved: true
