@@ -20,6 +20,9 @@ import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import com.collabspace.notification.OutboxWorker;
@@ -342,6 +345,20 @@ class Day4Test extends IntegrationTest {
       if (e != null && e.contains(contains)) return e;
     }
     throw new AssertionError("no SSE event containing " + contains);
+  }
+
+  @Test
+  @ExtendWith(OutputCaptureExtension.class)
+  void aBrowserThatDisappearsIsNotAServerError(CapturedOutput out) throws Exception {
+    Api member = signup("vanishes");
+    for (int i = 0; i < 5; i++) {
+      Sse s = openStream(member, null);
+      assertThat(s.response().statusCode()).isEqualTo(200);
+      next(s, "event:ready");
+      s.response().body().close(); // the tab is closed: the server notices at its next heartbeat
+      Thread.sleep(700);
+    }
+    assertThat(out.getAll()).doesNotContain("unhandled error");
   }
 
   @Test

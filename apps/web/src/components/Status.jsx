@@ -11,6 +11,7 @@ export function Status({ kind, children }) {
 /** The user-facing message for an error. Pure, so every screen says the same thing for the same failure. */
 export function errorMessage(error) {
   if (error instanceof ApiError) {
+    if (error.code === 'INVALID_CREDENTIALS') return 'The email or password is not correct.';
     if (error.status === 401) return 'Your session has ended. Please sign in again.';
     if (error.status === 403) return 'You do not have permission to do that.';
     if (error.status === 404) return 'Not found, or you do not have access.';

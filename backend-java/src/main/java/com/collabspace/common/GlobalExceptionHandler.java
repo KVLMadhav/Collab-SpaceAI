@@ -71,6 +71,12 @@ public class GlobalExceptionHandler {
     send(req, res, new ApiException(503, "SERVICE_UNAVAILABLE", "A required service is unavailable, retry shortly"));
   }
 
+  /** The browser closed a notification stream while the server was writing to it. Nobody is left to answer, and nothing is wrong. */
+  @ExceptionHandler(org.springframework.web.context.request.async.AsyncRequestNotUsableException.class)
+  void clientGone(HttpServletRequest req) {
+    log.debug("client went away requestId={}", RequestIds.of(req));
+  }
+
   @ExceptionHandler(Exception.class)
   void unknown(HttpServletRequest req, HttpServletResponse res, Exception e) throws IOException {
     log.error("unhandled error requestId={}", RequestIds.of(req), e);

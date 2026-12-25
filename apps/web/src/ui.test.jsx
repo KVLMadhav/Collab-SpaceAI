@@ -40,6 +40,11 @@ describe('ErrorState', () => {
   });
 });
 
+it('a wrong password is not reported as an ended session', () => {
+  render(<ErrorState error={new ApiError(401, 'INVALID_CREDENTIALS', 'm')} />);
+  expect(screen.getByRole('alert')).toHaveTextContent('The email or password is not correct.');
+});
+
 describe('AuthPage', () => {
   it('shows validation errors before calling the server', async () => {
     stubFetch({
