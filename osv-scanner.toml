@@ -1,0 +1,53 @@
+# Advisories without a free fix for the release lines in use (Spring Boot 3.5, Spring Framework 6.2), or without any fix.
+# Each was checked against the code on 2026-12-25: the affected feature is not used. An entry stops working on its
+# date, so the CI job fails and somebody has to look again. The lasting fix is the upgrade to Spring Boot 4.
+
+[[IgnoredVulns]]
+id = "GHSA-qrf8-rpgm-gx6r"
+effectiveUntil = 2027-03-31
+reason = "Needs Spring Security request matchers (EndpointRequest, PathRequest). Only spring-security-crypto is on the classpath; access is decided in Policy.authorize()."
+
+[[IgnoredVulns]]
+id = "GHSA-cqhh-73qg-8434"
+effectiveUntil = 2027-03-31
+reason = "Needs Server-Sent Events in the functional web framework. The notification stream uses SseEmitter in an annotated controller; there is no RouterFunction."
+
+[[IgnoredVulns]]
+id = "GHSA-j9f9-w8pj-32f8"
+effectiveUntil = 2027-03-31
+reason = "Needs Server-Sent Events that render view fragments. The API renders no views."
+
+[[IgnoredVulns]]
+id = "GHSA-pc63-qcmh-9cmg"
+effectiveUntil = 2027-03-31
+reason = "Needs XsltView. The API renders no views."
+
+[[IgnoredVulns]]
+id = "GHSA-96vf-qc2m-7q49"
+effectiveUntil = 2027-03-31
+reason = "Needs data binding of user-supplied property paths onto an object. Controllers read JSON bodies and single parameters; there is no @ModelAttribute."
+
+[[IgnoredVulns]]
+id = "GHSA-53cv-4frm-9p27"
+effectiveUntil = 2027-03-31
+reason = "Needs WebFlux on Jetty. The API runs Spring MVC on Tomcat."
+
+[[IgnoredVulns]]
+id = "GHSA-549f-4rpc-3rw9"
+effectiveUntil = 2027-03-31
+reason = "Needs HTML-escaped data-binding errors rendered in a page. The API answers JSON and has its own error format."
+
+[[IgnoredVulns]]
+id = "GHSA-j78m-9g88-c867"
+effectiveUntil = 2027-03-31
+reason = "Needs an encrypted token (JWE) and a decryption key. TokenService accepts only tokens signed with HS256 and has no decryption key. No fixed release exists."
+
+[[IgnoredVulns]]
+id = "GHSA-5jp2-w3vg-5w3x"
+effectiveUntil = 2027-03-31
+reason = "Needs Flux.bufferTimeout. Neither this code nor Lettuce or Spring Data Redis, the only users of Reactor here, calls it."
+
+[[IgnoredVulns]]
+id = "GHSA-p9xf-3946-vr35"
+effectiveUntil = 2027-03-31
+reason = "Needs Flux.windowTimeout. Neither this code nor Lettuce or Spring Data Redis, the only users of Reactor here, calls it."

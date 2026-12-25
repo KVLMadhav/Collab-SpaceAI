@@ -48,7 +48,7 @@ jobs:
         run: |
           test "$(jq '.components | length' backend-java/target/bom.json)" -gt 50
           docker run --rm -v "$PWD:/src:ro" ghcr.io/google/osv-scanner@sha256:d643fe87a1690564aad3675d994a2b602b03ac8284f54ee832b2222d0c0c2612 \
-            scan source -L /src/backend-java/target/bom.json -L /src/pnpm-lock.yaml
+            scan source --config=/src/osv-scanner.toml -L /src/backend-java/target/bom.json -L /src/pnpm-lock.yaml
 
   test:
     name: Web and shared tests, build
