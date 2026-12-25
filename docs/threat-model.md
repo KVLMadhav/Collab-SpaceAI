@@ -66,16 +66,18 @@ flowchart LR
 | Control | Evidence | Status |
 | --- | --- | --- |
 | Secrets: `JWT_SECRET` refused if missing or shorter than 32 characters; never in images or git | `AppProperties` validation; `.dockerignore` excludes `.env` files | **PASS** (startup check) |
-| Secure headers (API): nosniff, frame options, HSTS | `EdgeFilter` | **NOT TESTED** |
+| Secure headers (API): nosniff, frame options, HSTS | `AuthTest.everyAnswerCarriesTheSecurityHeaders` | **PASS** |
 | Secure headers (web): strict CSP, no framing, no referrer | `docker/security-headers.conf`; CI `containers` job checks the CSP and `X-Frame-Options` headers | **PASS** |
 | Origin policy (REST) | `AuthTest.unsafeRequestsFromAForeignOriginAreRejected` | **PASS** |
 | Cookies: HttpOnly, Secure, SameSite=Strict | `AuthTest.signupSetsHttpOnlyStrictCookiesAndStoresAnArgon2idHash` | **PASS** |
 | Rate limits (global, login, AI) | `GlobalRateLimitTest.theSixthRequestInAMinuteIs429AndHealthChecksAndMetricsAreExempt`; `AuthTest.loginIsRateLimitedPerEmailWithRetryAfter`; `AiTest.perUserRateLimitReturns429WithRetryAfter` | **PASS** |
-| Log redaction | `AiTest.neverLogsQuestionsEvidenceOrAnswers`. Auth and WebSocket logs: no test | **PASS** (AI) / **NOT TESTED** (other) |
-| Dependency scan | none run on the current dependency set | **NOT TESTED** |
+| Log redaction | `AiTest.neverLogsQuestionsEvidenceOrAnswers`; `LogSecrecyTest`: a session with sign-up, refresh, failed sign-in, broken JSON, a comment, a bad socket message and sign-out leaves no password, token, cookie, email, title or comment in the log, and database errors do not quote row values | **PASS** for these paths |
+| Dependency scan | CI job "Known vulnerabilities in dependencies" (OSV-Scanner, Java and JavaScript). First run: 36 advisories in Java, 0 in JavaScript; patched. Ten advisories without a free fix in these release lines are listed with reasons in `osv-scanner.toml` and expire on 2027-03-31 | **PASS**, with ten accepted |
 | Data retention (pruning of revisions, done outbox rows, old notifications) | none | **GAP** |
 | User data export | none | **GAP** |
 | Account deletion and workspace export | `LifecycleTest`: the name, email and comment text are in no table afterwards; sessions and sockets end; password asked again and rate limited; export for owners and admins only, outsiders 404 | **PASS** |
+| Cursor spoofing: a member cannot show another name, or move or remove another person's cursor, also from another server | `AwarenessSpoofingTest` (two servers) | **PASS** after a fix |
+| Mentions: a real account outside the workspace gets the same answer as an unknown id | `Day4Test.commentsMentionsRepliesAndNotificationsEndToEnd` | **PASS** |
 | Metrics endpoint hidden without the token; no ids or secrets in labels | `MetricsControllerTest`, `MetricsTest.scrapeAfterRealTrafficHasEveryAlertedSeriesAndNoIdsOrSecrets`, CI `containers` job | **PASS** |
 | WebSocket abuse: foreign origin, oversized frame, message flood | `CollabAbuseTest` | **PASS** |
 | Alert delivery | a real `ApiInstanceDown` reached a local webhook receiver (`docs/measurements/alert-delivery.txt`) | **PASS** (local receiver) / **NOT TESTED** (a person's phone or mailbox) |
@@ -88,8 +90,8 @@ flowchart LR
    text typed into shared sheets stays, and backups keep old data (`docs/data-lifecycle.md`).
 2. **Redis outage = API outage.** The shared rate limiter fails closed (deliberate: no unlimited login
    guessing). `ResilienceTest` shows retryable 503s and a clean recovery, but no request is served meanwhile.
-3. **Awareness spoofing is untested.** A client that claims another client's cursor id is refused in
-   `CollabHub`, but no automated test covers it.
+3. **Spring Boot 3.5 and Spring Framework 6.2 get no more free security fixes.** Seven of the ten accepted advisories are
+   fixed only in newer major versions. The next one may concern a feature that is used. The fix is the upgrade to Spring Boot 4.
 4. **Real model never called.** Prompt-injection and citation checks are verified with a fake provider only.
 5. **Proxy trust on Google Cloud is an assumption** (`SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES` in
    `deploy/gcp/main.tf`). If wrong, all users share one rate-limit bucket. Must be checked on the first

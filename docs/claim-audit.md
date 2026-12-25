@@ -27,9 +27,13 @@ the test exists, asserts what the claim says, and passed in the baseline run of 
 - `deploy/observability/alerts.yml` quoted "under 10 ms" for small reads. The saved file says p95 28 to 29 ms. Corrected.
 - `README.md` listed three roles (there are five) and two finished items in its roadmap. Corrected.
 
-## Claims without proof: do not make them
+## Claims that had no proof on the first pass
 
-- "Awareness (cursor) spoofing is prevented": code exists, no test.
-- "Mentions cannot reveal outsiders": tested for unknown ids only.
-- "Logs never contain secrets": tested for AI questions and answers only.
-- "No known vulnerable dependencies": no scan was run.
+| Claim | What the new test or scan showed | Now |
+| --- | --- | --- |
+| Cursor spoofing is prevented | Names were safe. **False across two servers:** a member could move or remove another person's cursor there | fixed, `AwarenessSpoofingTest` |
+| Mentions cannot reveal outsiders | True | `Day4Test` |
+| Logs never contain secrets | No password, token or cookie found. **Database errors quoted row values**, for example an email address | fixed, `LogSecrecyTest`; say "tested for the main paths" |
+| No known vulnerable dependencies | **False:** 36 advisories in the Java libraries, none in JavaScript | patched and scanned in CI; ten advisories remain, for features that are not used |
+
+Do not say "no known vulnerabilities". Say "scanned in CI; the open advisories are listed with reasons".

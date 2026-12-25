@@ -10,7 +10,7 @@ Stack: Java 21 / Spring Boot 3.5 backend (`backend-java`), React 19 + Vite web a
 
 | Claim | Evidence |
 | --- | --- |
-| Built a collaborative workspace with five sheet types (rich text, table, task board, diagram, note), version history with restore, links and comments | `mvn verify` in `backend-java` (229 tests against real PostgreSQL and Redis), `pnpm test` (84 web and shared tests), CI browser workflows |
+| Built a collaborative workspace with five sheet types (rich text, table, task board, diagram, note), version history with restore, links and comments | `mvn verify` in `backend-java` (234 tests against real PostgreSQL and Redis), `pnpm test` (87 web and shared tests), CI browser workflows |
 | Real-time co-editing with Yjs CRDTs over authenticated WebSockets, served by a Java implementation of the Yjs update format, with offline edits, reconnect and restore epochs | `Day3Test`, `CollabDocTest` (Java output checked against recorded `yjs` output), CI Day 3 browser workflow |
 | Workspace isolation in one authorization layer; outsiders get the same 404 for real and guessed ids, across REST, WebSocket, comments and AI search | `AuthorizationTest`, `Day3Test`, `Day4Test`, `AiTest` |
 | Session security: Argon2id, HttpOnly/Secure/SameSite=Strict cookies, refresh-token rotation with reuse detection, logout that ends live notification streams | `AuthTest`, `PasswordHasherTest`, `Day4Test` |

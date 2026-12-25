@@ -18,6 +18,11 @@ Its assistant answers from what the asker is allowed to read, and shows the sour
 **Live URL:** none. There is no public demo for now, so run it locally with the three commands below. The project has never been
 deployed ([options and cost](docs/deployment.md#choosing-a-host)).
 
+[![Two people edit, the server is killed, nothing is lost](docs/demo/poster.png)](docs/demo/demo.mp4)
+
+**[Watch the 43-second demo](docs/demo/demo.mp4)**: two real browsers and the real containers. The server is killed while Ann types.
+Recorded without cuts by [a script](apps/web/e2e/record-demo.mjs).
+
 | Two people editing live                                            | Answer with a checked source (test provider, not a real model) |
 | ------------------------------------------------------------------ | -------------------------------------------------------------- |
 | ![Live co-editing with presence](docs/screenshots/live-collab.png) | ![Assistant with cited source](docs/screenshots/assistant.png) |
@@ -62,7 +67,7 @@ correctness under load, **not capacity figures**.
 | 1000 WebSockets in 100 rooms, 10 load processes        | 507,546 of 507,546 edits delivered, 100 of 100 rooms converged, p95 104 to 204 ms | [day7-java-realtime.json](docs/measurements/day7-java-realtime.json)           |
 | API killed with SIGKILL 10 times while two people type | 0 acknowledged edits lost, 3 of 3 runs                                            | [crash-recovery-10-rounds.txt](docs/measurements/crash-recovery-10-rounds.txt) |
 | REST with 251 sheets                                   | p95: list 28 ms, save 14 ms, search 35 ms                                         | [day7-java-bench.json](docs/measurements/day7-java-bench.json)                 |
-| Automated tests                                        | 229 Java (real PostgreSQL and Redis), 84 JavaScript                               | [checks-2026-12-25.txt](docs/measurements/checks-2026-12-25.txt)               |
+| Automated tests                                        | 234 Java (real PostgreSQL and Redis), 87 JavaScript                               | [checks-2026-12-25.txt](docs/measurements/checks-2026-12-25.txt)               |
 | Two browsers through HTTPS on the single-server setup  | converged; 17 views, 0 axe-core violations                                        | [https-stack-two-browsers.txt](docs/measurements/https-stack-two-browsers.txt) |
 | Alert after stopping the API                           | `ApiInstanceDown` reached a local webhook 2 min 24 s after the stop               | [alert-delivery.txt](docs/measurements/alert-delivery.txt)                     |
 
@@ -95,7 +100,9 @@ correctness under load, **not capacity figures**.
 - **Alerts reached a local receiver, not a person.** There is no on-call rotation and no tracing.
 - **Deleting an account keeps text typed into shared sheets**, and there are no retention jobs. Not a claim of GDPR
   compliance ([details](docs/data-lifecycle.md)).
-- **No external security review**, no dependency scan, and no screen-reader test. Accessibility checks are automated only.
+- **No external security review** and no screen-reader test. Accessibility checks are automated only.
+- **Spring Boot 3.5 gets no more free fixes.** CI scans every library for known vulnerabilities. Ten open advisories have
+  no free fix in the release lines used here; each concerns a feature this code does not use ([reasons and expiry](osv-scanner.toml)).
 - **Load numbers come from one machine.**
 
 What may and may not be claimed: [docs/portfolio-claims.md](docs/portfolio-claims.md).

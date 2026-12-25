@@ -85,8 +85,8 @@ Status per phase: `docs/progress.md`. Machine: 4 vCPU Intel Xeon 2.30 GHz, 15 GB
 
 | Check | Command | Result | Observed |
 | --- | --- | --- | --- |
-| Format, lint, JavaScript tests, build | `pnpm format:check && pnpm lint && pnpm test && pnpm build` | **PASS** | shared 38, web 46, 0 failed (`docs/measurements/checks-2026-12-25.txt`) |
-| Java tests | `mvn -B -ntp verify` (Testcontainers) | **PASS** | **229** tests, 0 failed, 0 skipped (run in two parallel parts) |
+| Format, lint, JavaScript tests, build | `pnpm format:check && pnpm lint && pnpm test && pnpm build` | **PASS** | shared 38, web 49, 0 failed (`docs/measurements/checks-2026-12-25.txt`) |
+| Java tests | `mvn -B -ntp verify` (Testcontainers) | **PASS** | **234** tests, 0 failed, 0 skipped (run in two parallel parts) |
 | Crash recovery, 10 rounds | `CrashRecoveryTest`, three runs | **PASS** | 3 of 3, 0 acknowledged edits lost |
 | Retrieval pilot, old and new embeddings | `pnpm eval:retrieval` with Ollama | **PASS** (runs) | recall@5 0.563 and 0.938 on 16 pilot questions; not the evaluation set |
 | Assistant with a real model | `pnpm eval:ai:real` | **NOT TESTED** | paid run not approved |
@@ -96,7 +96,12 @@ Status per phase: `docs/progress.md`. Machine: 4 vCPU Intel Xeon 2.30 GHz, 15 GB
 | Prometheus, Alertmanager and rule files | `promtool check config`, `promtool test rules`, `amtool check-config` | **PASS** | 16 rules |
 | Notification stream closed by the browser | `Day4Test#aBrowserThatDisappearsIsNotAServerError` | **PASS** after a fix | failed first: each closed tab was logged and counted as `INTERNAL_ERROR` (14 in one browser run); found on the new dashboard |
 | GitHub Actions on the branch | run **51694393391** | **PASS** | all six jobs; the first run (51693408129) failed on two faults, both fixed |
-| `MetricsTest` stability | 14 local runs after the fix | **1 failure** | cause not found, not reproduced in 12 further runs; see `docs/measurements/checks-2026-12-25.txt` |
+| `MetricsTest` stability | 14 local runs after the fix | **PASS**, explained | the one failure came from a `METRICS_TOKEN` in the shell that ran it; the test profile now ignores such settings; see `docs/measurements/checks-2026-12-25.txt` |
+| Cursor spoofing on two servers | `AwarenessSpoofingTest` | **PASS** after a fix | failed first: a cursor could be removed from the other server |
+| Log secrecy | `LogSecrecyTest` | **PASS** after a fix | failed first: a database error quoted an email address |
+| Indexer holds no transaction while the model runs | `AiTest` | **PASS** after a fix | an older result never replaces a newer one |
+| Caret during a remote edit | `apps/web/src/caret.test.jsx`; 40 rounds in Chrome with two people | **PASS** after a fix | failed first; it explains a rare failure of the Day 6 workflow (about 1 in 12 runs) |
+| Dependency scan | OSV-Scanner in CI | **PASS** after patches | 36 advisories at first; ten accepted advisories in `osv-scanner.toml` |
 | Public deployment | none | **NOT TESTED** | skipped: the owner decided against a public demo for now (2026-12-25) |
 
 ## 6. Still not tested

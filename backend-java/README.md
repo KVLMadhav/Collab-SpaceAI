@@ -176,7 +176,7 @@ The Yjs fixtures in `src/test/resources/yjs` were recorded with the scripts in `
 Node for this module. Regenerate the sheet-mapping fixtures with
 `node backend-java/src/test/node/collab-doc-fixtures.mjs` from the repository root.
 
-Last local run (2026-12-25): `mvn -B -ntp verify`, **229 tests, 0 failures, 0 errors, 0 skipped**, against
+Last local run (2026-12-25): `mvn -B -ntp verify`, **234 tests, 0 failures, 0 errors, 0 skipped**, against
 local PostgreSQL 16.15 and Redis 7.0.15 through the `CSA_TEST_*` variables. The evaluation set scored 1.0 on
 all four metrics with the fake providers (that measures the fake pipeline, not answer quality). CI runs
 `mvn verify` with Testcontainers in the `java` job of `.github/workflows/ci.yml`, and the `browser` job runs
@@ -198,8 +198,8 @@ the Day 3 to Day 6 browser workflows against this backend.
 - **No real Claude model was ever called.** The request and the stop reasons are tested against a local stub
   (`RealProviderStubTest`); the provider is off by default. Real embeddings (Ollama) were measured on a small
   pilot only (`docs/evaluation/README.md`).
-- **The indexer calls the embedding model inside a database transaction**, so a slow model keeps a connection
-  busy.
+- **Two instances may embed the same changed sheet twice.** The model runs outside any transaction, so no lock is held
+  meanwhile. Only the newest result is stored.
 - **Account deletion** keeps text typed into shared sheets, and there are no retention jobs
   (`docs/data-lifecycle.md`).
 - **A closed browser tab does not cancel an AI call here.** The service supports cancellation (tested

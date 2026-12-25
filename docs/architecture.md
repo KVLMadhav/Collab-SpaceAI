@@ -172,7 +172,7 @@ sequenceDiagram
 flowchart LR
   C[sheet_contents + comment threads] --> F{fingerprint<br/>changed?<br/>ai_index_state}
   F -- no --> X[skip]
-  F -- yes --> L[per-sheet advisory lock] --> K[Chunker<br/>sections, rows, tasks, nodes] --> E[embedder<br/>fake or HTTP] --> T[one transaction:<br/>replace ai_chunks,<br/>update ai_index_state]
+  F -- yes --> K[Chunker<br/>sections, rows, tasks, nodes] --> E[embedder<br/>no transaction open] --> T[one transaction, per-sheet lock:<br/>drop an older result, or<br/>replace ai_chunks,<br/>update ai_index_state]
 ```
 
 ## 9. Retrieval and answer

@@ -3,7 +3,7 @@
 //
 //   node apps/web/e2e/record-demo.mjs <output folder>     (needs Chrome, ffmpeg and the docker CLI)
 //
-// Nothing is staged: the API container is really killed, and the clip is not cut. The captions are added afterwards.
+// The API container is really killed and the clip is not cut. The captions are added afterwards.
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -11,6 +11,7 @@ import { WEB, launch, sleep } from './lib.mjs';
 
 const OUT = process.argv[2] ?? '/tmp/demo';
 const SIZE = { width: 800, height: 760 };
+if (!process.env.JWT_SECRET) throw new Error('JWT_SECRET must be the one the containers started with: the API is restarted');
 mkdirSync(OUT, { recursive: true });
 
 const compose = (...args) => execFileSync('docker', ['compose', '--profile', 'app', ...args], { stdio: 'ignore' });
@@ -81,7 +82,7 @@ await live(A, 'Live: all changes saved');
 await B.waitForFunction((label) => document.querySelector(`[aria-label="${label}"]`)?.value.includes('server was down'), BLOCK, {
   timeout: 60_000,
 });
-say('Ann sees "saved" only after the commit, and Ben has the text too.');
+say('Nothing was lost: Ben has the text that Ann wrote while the server was down.');
 await sleep(4000);
 
 say('The assistant answers from sheets Ann may read, and links the source. (Rule-based test model.)');
@@ -96,7 +97,7 @@ await A.getByLabel('Question').fill('');
 await A.getByLabel('Question').pressSequentially('Who won the football match?', { delay: 50 });
 await A.getByRole('button', { name: 'Ask' }).click();
 await sleep(5000);
-say('Ben opens a workspace id he does not belong to: "not found", never "forbidden".');
+say('Ben opens an address with a random workspace id. A real one that is not his looks the same.');
 await B.goto(`${WEB}/w/${randomUUID()}`);
 await sleep(4500);
 const length = (Date.now() - t0) / 1000;

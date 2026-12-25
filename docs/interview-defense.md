@@ -76,6 +76,6 @@ and after, and I say openly that text typed into shared sheets stays.
 
 No: it was never deployed, nobody outside reviewed its security, and all load numbers come from one machine. First
 I would deploy the single-server setup, send alerts to a phone and rehearse a restore from a backup. Then I would
-fix the weakest design point I know: the indexer calls the embedding model inside a database transaction, so a slow
-model keeps a connection busy.
-**Open:** `docs/threat-model.md`, `backend-java/src/main/java/com/collabspace/ai/AiIndexer.java` (`indexSheet`)
+upgrade to Spring Boot 4, because the 3.5 line gets no more free security fixes: CI scans the libraries, and ten open
+advisories are accepted only because the affected features are not used here.
+**Open:** `docs/threat-model.md`, `osv-scanner.toml`
