@@ -97,7 +97,7 @@ Status per phase: `docs/progress.md`. Machine: 4 vCPU Intel Xeon 2.30 GHz, 15 GB
 | Notification stream closed by the browser | `Day4Test#aBrowserThatDisappearsIsNotAServerError` | **PASS** after a fix | failed first: each closed tab was logged and counted as `INTERNAL_ERROR` (14 in one browser run); found on the new dashboard |
 | GitHub Actions on the branch | run **51694393391** | **PASS** | all six jobs; the first run (51693408129) failed on two faults, both fixed |
 | `MetricsTest` stability | 14 local runs after the fix | **1 failure** | cause not found, not reproduced in 12 further runs; see `docs/measurements/checks-2026-12-25.txt` |
-| Public deployment | none | **NOT TESTED** | host not chosen |
+| Public deployment | none | **NOT TESTED** | skipped: the owner decided against a public demo for now (2026-12-25) |
 
 ## 6. Still not tested
 

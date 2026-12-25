@@ -1,6 +1,6 @@
 # Cloud deployment: Google Cloud Run
 
-**Status: NOT DEPLOYED.** No cloud credentials or authorization were available. What is checked: CI runs
+**Status: NOT DEPLOYED.** Decision of 2026-12-25: no public demo for now; this page is the plan if that changes. No cloud credentials or authorization were available. What is checked: CI runs
 `terraform fmt -check` and `terraform validate` for `deploy/gcp`, and builds and starts the same images
 (Java API + nginx web) under Docker Compose with Secure cookies. Everything that depends on Google's runtime
 behaviour is marked **assumption** below and must be checked on the first deployment.

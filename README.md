@@ -15,7 +15,8 @@ Teams keep plans, tables and tasks in different tools, and lose edits when two p
 This workspace merges live edits from several people and confirms an edit only after it is in the database.
 Its assistant answers from what the asker is allowed to read, and shows the source of every statement.
 
-**Live URL:** none yet. The project has never been deployed ([options and cost](docs/deployment.md#choosing-a-host)).
+**Live URL:** none. There is no public demo for now, so run it locally with the three commands below. The project has never been
+deployed ([options and cost](docs/deployment.md#choosing-a-host)).
 
 | Two people editing live                                            | Answer with a checked source (test provider, not a real model) |
 | ------------------------------------------------------------------ | -------------------------------------------------------------- |
