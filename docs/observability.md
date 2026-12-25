@@ -3,8 +3,8 @@
 What the Java API exposes, how to look at it, when to be alerted and what to do first. The checks behind each
 statement are named next to it; `docs/day-7-report.md` has the results.
 
-**Not built or not tested:** paging or notification delivery (no Alertmanager is configured), dashboards (no
-Grafana), traces (none are emitted, see "Traces"), and alerting against a real multi-instance deployment.
+**Not built or not tested:** delivery to a person's phone or mailbox (a real alert reached a local receiver, see
+"Alert delivery"), traces (none are emitted, see "Traces"), and alerting against a real multi-instance deployment.
 
 ## Signals
 
@@ -62,6 +62,7 @@ after real traffic and checks).
 | `csa_collab_updates_total` | counter | update throughput |
 | `csa_collab_update_errors_total{reason}` | counter | **update errors** (`read_only`, `rate_limited`, `bad_message`) |
 | `csa_collab_persist_lag_seconds` | gauge | **persistence lag**: age of the oldest live edit not yet in the durable update log |
+| `csa_collab_edit_save_duration_seconds` | histogram | **edit latency** on the server: edit received → committed and confirmed as saved. Includes the 100 ms batching delay |
 | `csa_collab_persist_failures_total` | counter | failed update-log writes (retried every second) |
 | `csa_collab_snapshot_failures_total{kind}` | counter | **snapshot failures** (`validation` or `error`) |
 | `csa_outbox_jobs_total{result}` | counter | **job retries** (`retry`) and **dead letters** (`dead`) as they happen |
@@ -84,7 +85,9 @@ tracing is added, Micrometer Tracing with OpenTelemetry covers the same paths (S
 
 ```bash
 export JWT_SECRET=$(openssl rand -hex 32) METRICS_TOKEN=$(openssl rand -hex 24)
+export ALERT_WEBHOOK_URL=http://host.docker.internal:9099/   # see "Alert delivery"
 docker compose --profile app --profile observability up -d --build --wait
+# http://localhost:3000 dashboard, http://localhost:9093 Alertmanager
 # http://localhost:9090/alerts shows the rules from deploy/observability/alerts.yml
 docker compose exec api curl -s -H "Authorization: Bearer $METRICS_TOKEN" http://127.0.0.1:4000/metrics | head
 ```
@@ -97,6 +100,25 @@ Validate the rules and run their unit tests without installing Prometheus:
 docker run --rm -v "$PWD/deploy/observability:/o:ro" --entrypoint promtool prom/prometheus:v3.5.0 check rules /o/alerts.yml
 docker run --rm -v "$PWD/deploy/observability:/o:ro" --entrypoint promtool prom/prometheus:v3.5.0 test rules /o/alerts.test.yml
 ```
+
+## Dashboard
+
+Grafana (`observability` profile) loads one dashboard from `deploy/observability/grafana/dashboards/collab.json`:
+open sockets and rooms, edit latency (p50, p95, p99), 5xx share, errors by code, close reasons, oldest unsaved
+edit and firing alerts. It is read-only, needs no login and listens on 127.0.0.1 only. `MetricsTest` fails when
+the dashboard names a `csa_` series the API does not export.
+
+## Alert delivery
+
+Prometheus sends alerts to Alertmanager, which posts them to `ALERT_WEBHOOK_URL`. The container refuses to start
+without it, because an alert that goes nowhere looks like silence.
+
+- **Local check:** `node scripts/alert-sink.mjs 9099` prints each delivery.
+- **Phone:** `https://ntfy.sh/<long-random-topic>?template=alertmanager`, with the ntfy app subscribed to the
+  topic. Anyone who knows the topic can read it. **NOT TESTED.**
+
+**Fired on purpose on 2026-12-25:** the API container was stopped, and `ApiInstanceDown` arrived at the local
+receiver (`docs/measurements/alert-delivery.txt`). CI sends a test alert through the same path on every run.
 
 ## Queries for the critical paths (PromQL)
 

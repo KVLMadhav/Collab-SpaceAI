@@ -1,0 +1,14 @@
+Alert fired on purpose, 2026-12-25 (UTC)
+Rule: ApiInstanceDown (severity page), deploy/observability/alerts.yml
+Setup: Compose profiles app and observability; Alertmanager webhook -> scripts/alert-sink.mjs on the same machine
+NOT TESTED: delivery to a phone, an email address or any other outside service
+
+00:15:55     API container stopped
+00:18:08.931 rule firing (startsAt)
+00:18:18.941 webhook received, status firing     -> 2 min 24 s after the stop
+00:18:36     API container started again
+00:19:18.940 webhook received, status resolved
+
+Lines written by the receiver:
+{"receivedAt":"2026-12-25T00:18:18.941Z","status":"firing","alerts":[{"rule":"ApiInstanceDown","severity":"page","status":"firing","startsAt":"2026-12-25T00:18:08.931Z","summary":"An API instance has not answered a metrics scrape for 2 minutes"}]}
+{"receivedAt":"2026-12-25T00:19:18.940Z","status":"resolved","alerts":[{"rule":"ApiInstanceDown","severity":"page","status":"resolved","startsAt":"2026-12-25T00:18:08.931Z","summary":"An API instance has not answered a metrics scrape for 2 minutes"}]}
