@@ -27,7 +27,7 @@ import com.fasterxml.jackson.databind.JsonNode;
  * them and resends them when it reconnects (that part is the web client's job and is not exercised here).
  */
 class CrashRecoveryTest {
-  private static final int ROUNDS = 3;
+  private static final int ROUNDS = 10;
   private static final int EDITS_PER_ROUND = 12;
   private Process api;
 

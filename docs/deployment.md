@@ -21,8 +21,8 @@ behaviour is marked **assumption** below and must be checked on the first deploy
 
 - **Correctness does not need sticky sessions.** Each instance keeps its own in-memory Yjs room per sheet;
   instances relay document updates, awareness and permission events through Redis pub/sub, and every
-  update is stored in PostgreSQL before it is acknowledged. The Java backend has no automated test with two
-  instances yet (**NOT TESTED**).
+  update is stored in PostgreSQL before it is acknowledged. `MultiInstanceTest` runs two instances against
+  one PostgreSQL and one Redis and checks that both converge (**PASS**, one machine).
 - **Affinity is still useful.** `session_affinity = true` (best effort on Cloud Run) keeps one browser's
   sockets on one instance, so fewer rooms are duplicated in memory and fewer updates cross Redis.
 - **Limits are per instance.** `COLLAB_MAX_CONNECTIONS` (1000 in the config) and room limits apply per

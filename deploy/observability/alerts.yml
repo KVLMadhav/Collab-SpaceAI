@@ -32,7 +32,7 @@ groups:
         labels: { severity: ticket }
         annotations:
           summary: 'p95 latency of ordinary API routes above 500 ms'
-          reason: 'Local p95 was under 10 ms for small reads (docs/final-verification-report.md); 50x that means saturation or a slow database.'
+          reason: 'Local p95 was about 30 ms for small reads (docs/measurements/day7-java-bench.json); 500 ms means saturation or a slow database.'
           runbook: 'docs/observability.md#apilatencyhigh'
       - alert: DatabasePoolExhausted
         expr: max(hikaricp_connections_pending) > 0

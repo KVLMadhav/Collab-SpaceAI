@@ -1,0 +1,26 @@
+CrashRecoveryTest, 10 rounds per run (two people type, the API gets SIGKILL, restarts, every acknowledged edit must exist)
+Command: cd backend-java && mvn -B -ntp test -Dtest=CrashRecoveryTest
+Machine: 4 vCPU Intel Xeon 2.30 GHz, 15 GB RAM, Linux container; PostgreSQL 16 and Redis 7 from Testcontainers
+
+=== run 1 start 2026-12-24T23:52:07Z
+exit 0
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 67.23 s -- in com.collabspace.CrashRecoveryTest
+=== run 2 start 2026-12-24T23:53:23Z
+exit 0
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 65.56 s -- in com.collabspace.CrashRecoveryTest
+=== run 3 start 2026-12-24T23:54:32Z
+exit 0
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 64.69 s -- in com.collabspace.CrashRecoveryTest
+ALLDONE
+
+Rounds of the last run (Maven keeps only the latest output):
+round 1: killed pid 19963 after acks a=6 b=6 (of 12 each)
+round 2: killed pid 20160 after acks a=7 b=7 (of 12 each)
+round 3: killed pid 20250 after acks a=6 b=6 (of 12 each)
+round 4: killed pid 20339 after acks a=6 b=6 (of 12 each)
+round 5: killed pid 20426 after acks a=6 b=6 (of 12 each)
+round 6: killed pid 20515 after acks a=7 b=6 (of 12 each)
+round 7: killed pid 20605 after acks a=7 b=7 (of 12 each)
+round 8: killed pid 20693 after acks a=7 b=7 (of 12 each)
+round 9: killed pid 20781 after acks a=6 b=6 (of 12 each)
+round 10: killed pid 20869 after acks a=6 b=6 (of 12 each)

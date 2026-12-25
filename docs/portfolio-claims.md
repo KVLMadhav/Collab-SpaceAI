@@ -18,7 +18,7 @@ Stack: Java 21 / Spring Boot 3.5 backend (`backend-java`), React 19 + Vite web a
 | Permission-filtered hybrid search and an assistant whose citations are verified against the evidence; task suggestions are never created without confirmation | `AiTest`, `AiEvalTest`, CI Day 5 browser workflow (fake provider) |
 | Prometheus metrics behind a token, with 16 alert rules checked by `promtool` and loaded by Prometheus in CI | `MetricsTest`, `MetricsControllerTest`, CI `deploy-config` and `containers` jobs |
 | Fault injection: a PostgreSQL outage holds live edits and saves them on recovery; a Redis outage gives retryable 503s and the process stays up | `ResilienceTest` |
-| Crash recovery: every acknowledged edit survives repeated SIGKILL of the API while people type | `CrashRecoveryTest` |
+| Crash recovery: every acknowledged edit survived 10 SIGKILLs of the API in a row while two people typed | `CrashRecoveryTest` (10 rounds, passed 3 runs out of 3: `docs/measurements/crash-recovery-10-rounds.txt`) |
 | Two API instances relay edits through Redis and converge | `MultiInstanceTest` |
 | Strict Content-Security-Policy on the web app | `docker/security-headers.conf`; checked by the CI `containers` job |
 | WCAG 2.2 AA automated checks with axe-core on the main two-user workflow | CI Day 6 browser workflow |
@@ -54,5 +54,5 @@ These are correctness checks under load on one machine, not capacity figures.
   no external review. Point to `docs/threat-model.md`, which also lists what is NOT TESTED.
 - "Accessible" without qualification: no screen-reader testing was done. Say "passes automated WCAG 2.2 AA checks".
 - "GDPR compliant": there is no account deletion, export or retention policy.
-- "Zero data loss" without qualification: say "acknowledged edits survived repeated SIGKILL in a local test".
+- "Zero data loss" without qualification: say "acknowledged edits survived 10 SIGKILLs in a local test".
 - "Monitored" or "alerting": metrics and alert rules exist, but no alert reaches anyone.
