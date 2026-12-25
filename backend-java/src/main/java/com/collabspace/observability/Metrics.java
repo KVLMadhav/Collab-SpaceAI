@@ -46,6 +46,7 @@ public class Metrics {
     // Series the alert rules read start at zero, so a rule sees "no failures yet" instead of "no data".
     collabSnapshotCounter("validation");
     collabSnapshotCounter("error");
+    for (String r : new String[] {"bad_message", "read_only", "rate_limited"}) collabUpdateErrorCounter(r);
     for (String r : new String[] {"done", "retry", "dead"}) outboxCounter(r);
     for (String r : new String[] {"indexed", "skipped", "failed"}) indexCounter(r);
     delayTimer();
@@ -99,9 +100,14 @@ public class Metrics {
     collabUpdates.increment();
   }
 
+  /** {@code reason}: bad_message, read_only or rate_limited. */
   public void collabUpdateError(String reason) {
-    Counter.builder("csa.collab.update.errors").description("Client messages that were refused (bad message, read only, rate limited)")
-        .tag("reason", reason).register(registry).increment();
+    collabUpdateErrorCounter(reason).increment();
+  }
+
+  private Counter collabUpdateErrorCounter(String reason) {
+    return Counter.builder("csa.collab.update.errors")
+        .description("Client messages that were refused (bad message, read only, rate limited)").tag("reason", reason).register(registry);
   }
 
   public void collabEditSaved(long millis) {

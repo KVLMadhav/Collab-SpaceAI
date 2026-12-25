@@ -188,7 +188,7 @@ jobs:
       - name: An alert reaches the webhook, and Grafana serves the dashboard
         run: |
           curl -s http://localhost:9090/api/v1/alertmanagers | grep -q 'alertmanager:9093'
-          docker compose --profile observability exec -T alertmanager amtool alert add CiDeliveryCheck severity=ticket \
+          docker compose --profile app --profile observability exec -T alertmanager amtool alert add CiDeliveryCheck severity=ticket \
             --annotation=summary='sent by CI' --alertmanager.url=http://127.0.0.1:9093
           for i in $(seq 1 30); do grep -q CiDeliveryCheck alerts-received.jsonl && break; sleep 2; done
           cat alerts-received.jsonl

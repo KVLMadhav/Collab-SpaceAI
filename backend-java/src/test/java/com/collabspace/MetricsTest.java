@@ -92,7 +92,8 @@ class MetricsTest extends IntegrationTest {
       Thread.sleep(100);
       s = Scrape.get(base());
     }
-    assertThat(ok.test(s)).as("scrape reached the expected state").isTrue();
+    assertThat(ok.test(s)).as("scrape reached the expected state; closes seen: %s",
+        s.raw.lines().filter(l -> l.startsWith("csa_collab_connection_closes_total")).toList()).isTrue();
     return s;
   }
 }
