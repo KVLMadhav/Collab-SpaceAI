@@ -7,7 +7,7 @@ import java.util.List;
  * the same model, and a model change re-indexes every sheet (it is part of the fingerprint).
  */
 public interface EmbeddingProvider {
-  /** Stored on chunks, e.g. "fake-hash-256" or "http:voyage-3.5-lite:1024". */
+  /** Stored on chunks, e.g. "fake-hash-256" or "ollama:nomic-embed-text:768". Ends with the dimension (checked by migration 0006). */
   String model();
 
   int dim();
@@ -15,7 +15,22 @@ public interface EmbeddingProvider {
   /** fake | real */
   String kind();
 
+  /** Vectors for stored text (the index). */
   List<float[]> embed(List<String> texts);
+
+  /** Vector for a search query. Some models are trained with a different prefix for queries and stored text. */
+  default float[] embedQuery(String query) {
+    List<float[]> v = embed(List.of(query));
+    return v.isEmpty() ? null : v.get(0);
+  }
+
+  /**
+   * Cosine below which a chunk is not a candidate. Models differ: hashing gives unrelated texts about 0,
+   * while neural models give any two English sentences a clearly positive score.
+   */
+  default double minSimilarity() {
+    return 0.2;
+  }
 
   static float[] normalize(double[] v) {
     double s = 0;

@@ -386,7 +386,7 @@ public class AiService {
     List<Candidate> found = retrieval.hybridSearch(indexer.embedder(), workspaceId, actor.userId(), q, limit, null);
     List<SourceDto> results = new ArrayList<>();
     for (int i = 0; i < found.size(); i++) results.add(found.get(i).toSource("S" + (i + 1)));
-    return new SearchDto(results, Retrieval.RANKING_DESCRIPTION);
+    return new SearchDto(results, Retrieval.rankingDescription(indexer.embedder()));
   }
 
   public AnswerDto ask(Actor actor, UUID workspaceId, String question, CancelToken cancel) {

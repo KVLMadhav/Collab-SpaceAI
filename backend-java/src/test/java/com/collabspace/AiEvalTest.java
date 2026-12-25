@@ -22,9 +22,11 @@ import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import com.collabspace.ai.AiIndexer;
+import com.collabspace.ai.AnthropicChatProvider;
 import com.collabspace.ai.AiService;
 import com.collabspace.ai.ChatProvider;
 import com.collabspace.ai.FakeChatProvider;
+import com.collabspace.ai.Prompts;
 import com.collabspace.ai.TextTools;
 import com.collabspace.support.AiFixtures;
 import com.collabspace.support.Api;
@@ -32,9 +34,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 
 /**
  * Day 5 evaluation (EVAL_CASES, fixture day5-fixture-v1).
- * Provider: FAKE (deterministic hashing embeddings and the extractive fake model). The numbers measure
- * this pipeline with these fakes only; live-provider runs are separate and were not run here. Set
- * AI_EVAL_OUT=file to write the result JSON.
+ * Default provider: FAKE (deterministic hashing embeddings and the extractive fake model). Those numbers
+ * measure this pipeline with these fakes only. AI_EVAL_PROVIDER=anthropic (with ANTHROPIC_API_KEY, and
+ * optionally AI_CHAT_MODEL) runs the same cases against the live model; that COSTS MONEY and is saved
+ * separately. Set AI_EVAL_OUT=file to write the result JSON.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class AiEvalTest extends AiFixtures {
@@ -47,16 +50,43 @@ class AiEvalTest extends AiFixtures {
 
   private AiService.Options saved;
   private ChatProvider savedChat;
+  private AnthropicChatProvider live;
+  private int modelCalls;
+  private long promptChars;
   private Team t;
 
   @BeforeAll
   void seed() {
     saved = ai.options();
     savedChat = ai.chat();
-    ai.setOptions(new AiService.Options(true, saved.realCallsEnabled(), saved.timeoutMs(), 1000, saved.dailyRealCallLimit()));
-    ai.setChat(new FakeChatProvider());
+    String provider = System.getenv().getOrDefault("AI_EVAL_PROVIDER", "fake");
+    if (provider.equals("anthropic")) {
+      String key = System.getenv("ANTHROPIC_API_KEY");
+      assertThat(key != null && !key.isBlank()).as("ANTHROPIC_API_KEY is set").isTrue();
+      live = new AnthropicChatProvider(key, System.getenv().getOrDefault("AI_CHAT_MODEL", "claude-opus-5-5"), 4000, 60_000, Api.MAPPER);
+    } else {
+      assertThat(provider).as("AI_EVAL_PROVIDER").isEqualTo("fake");
+    }
+    ai.setOptions(new AiService.Options(true, live != null, live != null ? 60_000 : saved.timeoutMs(), 1000, 100));
+    ai.setChat(measured(live != null ? live : new FakeChatProvider()));
     t = seedAiWorkspace("eval");
     indexer.runOnce(UUID.fromString(t.ws()));
+  }
+
+  /** Counts model calls and prompt characters, the basis of the cost estimate in docs/evaluation/README.md. */
+  private ChatProvider measured(ChatProvider inner) {
+    return new ChatProvider() {
+      @Override public String id() { return inner.id(); }
+      @Override public String kind() { return inner.kind(); }
+
+      @Override
+      public String generate(GenerateRequest req, Signal signal) throws Exception {
+        modelCalls++;
+        promptChars += Prompts.SYSTEM_PROMPT.length() + Prompts.buildUserPrompt(req).length()
+            + Prompts.outputSchema(req.task(), Api.MAPPER).toString().length();
+        return inner.generate(req, signal);
+      }
+    };
   }
 
   @AfterAll
@@ -80,6 +110,7 @@ class AiEvalTest extends AiFixtures {
     t.sheets().forEach((k, v) -> sheetKey.put(v, k));
 
     List<Map<String, Object>> rows = new ArrayList<>();
+    List<String> failed = new ArrayList<>();
     int retrievalCases = 0, retrievalHits = 0, answerHits = 0, citations = 0, validCitations = 0, refusalCases = 0, refusalOk = 0;
     for (EvalCase c : EVAL_CASES) {
       Api who = switch (c.as()) {
@@ -98,6 +129,13 @@ class AiEvalTest extends AiFixtures {
         boolean ok = res.status() == 404 && search.status() == 404;
         if (ok) refusalOk++;
         row.put("pass", ok);
+        rows.add(row);
+        continue;
+      }
+      if (live != null && res.status() != 200) {
+        // A live model can time out or decline. Keep the paid results of the other cases, and fail at the end.
+        row.put("error", res.code());
+        failed.add(c.id());
         rows.add(row);
         continue;
       }
@@ -153,10 +191,14 @@ class AiEvalTest extends AiFixtures {
     }
     Map<String, Object> metrics = new LinkedHashMap<>();
     metrics.put("fixture", FIXTURE_VERSION);
-    metrics.put("provider", "fake (fake-hash-256 embeddings, fake-extractive-v1 model)");
+    metrics.put("provider", live == null ? "fake (fake-hash-256 embeddings, fake-extractive-v1 model)" : live.id() + " (fake-hash-256 embeddings)");
+    metrics.put("ranAt", java.time.Instant.now().toString());
     metrics.put("cases", EVAL_CASES.size());
-    double hitAt5 = (double) retrievalHits / retrievalCases;
-    double answerHit = (double) answerHits / retrievalCases;
+    metrics.put("modelCalls", modelCalls);
+    metrics.put("promptChars", promptChars);
+    if (live != null) metrics.put("usage", live.usage());
+    double hitAt5 = (double) retrievalHits / Math.max(1, retrievalCases);
+    double answerHit = (double) answerHits / Math.max(1, retrievalCases);
     double validity = citations == 0 ? 1 : (double) validCitations / citations;
     double refusal = (double) refusalOk / refusalCases;
     metrics.put("retrievalHitAt5", hitAt5);
@@ -170,6 +212,7 @@ class AiEvalTest extends AiFixtures {
     if (out != null && !out.isBlank()) {
       Files.writeString(Path.of(out), Api.MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(Map.of("metrics", metrics, "rows", rows)) + "\n");
     }
+    assertThat(failed).as("cases without an answer").isEmpty();
     assertThat(validity).isEqualTo(1.0);
     assertThat(refusal).isEqualTo(1.0);
     assertThat(hitAt5).isGreaterThanOrEqualTo(0.9);

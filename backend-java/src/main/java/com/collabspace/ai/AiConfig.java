@@ -29,10 +29,13 @@ public class AiConfig {
 
   @Bean
   public EmbeddingProvider aiEmbeddingProvider(ObjectMapper mapper) {
-    return props.embeddingProvider().equals("http")
-        ? new HttpEmbeddingProvider(props.embeddingUrl(), props.embeddingApiKey(), props.embeddingModel(), props.embeddingDim(),
-            props.timeoutMs(), mapper)
-        : new FakeEmbeddingProvider(props.embeddingDim());
+    return switch (props.embeddingProvider()) {
+      case "http" -> new HttpEmbeddingProvider(props.embeddingUrl(), props.embeddingApiKey(), props.embeddingModel(), props.embeddingDim(),
+          props.timeoutMs(), mapper);
+      case "ollama" -> new OllamaEmbeddingProvider(props.embeddingUrl(), props.embeddingModel(), props.embeddingDim(), props.timeoutMs(),
+          mapper);
+      default -> new FakeEmbeddingProvider(props.embeddingDim());
+    };
   }
 
   @Bean

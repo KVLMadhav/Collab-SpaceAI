@@ -2,6 +2,7 @@ package com.collabspace.ai;
 
 import java.time.Duration;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
 import com.anthropic.client.AnthropicClient;
@@ -21,21 +22,38 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 /**
  * Claude via Anthropic's official Java SDK, with structured output (JSON schema) and server-side
  * refusal fallbacks. Only built when csa.ai.chat-provider=anthropic, and still refused at call time
- * unless csa.ai.real-calls-enabled=true. NOT exercised against the live API in this repository's
- * tests (they use the fake provider).
+ * unless csa.ai.real-calls-enabled=true. Tests check
+ * the request and the stop reasons against a local stub; only `pnpm eval:ai:real` calls the live API.
  */
 public class AnthropicChatProvider implements ChatProvider {
   private final AnthropicClient client;
   private final String model;
   private final long maxOutputTokens;
   private final ObjectMapper om;
+  private final AtomicLong calls = new AtomicLong();
+  private final AtomicLong inputTokens = new AtomicLong();
+  private final AtomicLong outputTokens = new AtomicLong();
+
+  /** Billed usage since this provider was created (output includes thinking tokens). */
+  public record Usage(long calls, long inputTokens, long outputTokens) {}
 
   public AnthropicChatProvider(String apiKey, String model, int maxOutputTokens, int timeoutMs, ObjectMapper om) {
+    this(apiKey, model, maxOutputTokens, timeoutMs, om, null);
+  }
+
+  /** baseUrl is null in production; tests point it at a local stub server. */
+  AnthropicChatProvider(String apiKey, String model, int maxOutputTokens, int timeoutMs, ObjectMapper om, String baseUrl) {
     this.model = model;
     this.maxOutputTokens = maxOutputTokens;
     this.om = om;
     // The SDK's own retries are off: our time limit and rate limits decide, and a retry costs money.
-    this.client = AnthropicOkHttpClient.builder().apiKey(apiKey).maxRetries(0).timeout(Duration.ofMillis(timeoutMs)).build();
+    AnthropicOkHttpClient.Builder b = AnthropicOkHttpClient.builder().apiKey(apiKey).maxRetries(0).timeout(Duration.ofMillis(timeoutMs));
+    if (baseUrl != null) b.baseUrl(baseUrl);
+    this.client = b.build();
+  }
+
+  public Usage usage() {
+    return new Usage(calls.get(), inputTokens.get(), outputTokens.get());
   }
 
   @Override
@@ -77,9 +95,14 @@ public class AnthropicChatProvider implements ChatProvider {
       if (signal.aborted()) throw e;
       throw hasTimeoutCause(e) ? AiErrors.timeout() : AiErrors.provider("connection failed");
     }
+    calls.incrementAndGet();
+    inputTokens.addAndGet(msg.usage().inputTokens());
+    outputTokens.addAndGet(msg.usage().outputTokens());
     BetaStopReason stop = msg.stopReason().orElse(null);
     if (BetaStopReason.REFUSAL.equals(stop)) throw AiErrors.provider("the model declined");
     if (BetaStopReason.MAX_TOKENS.equals(stop)) throw AiErrors.badOutput("output was cut off");
+    // Newer models can stop because the output never matched the schema: nothing in it may be used.
+    if (stop == null || !"end_turn".equals(stop.toString())) throw AiErrors.badOutput("unexpected stop reason");
     return msg.content().stream()
         .flatMap(b -> b.text().stream())
         .map(t -> t.text())

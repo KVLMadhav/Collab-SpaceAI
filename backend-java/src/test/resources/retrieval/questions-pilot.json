@@ -1,0 +1,86 @@
+{
+  "corpus": "corpus-v1",
+  "author": "pilot, written together with the corpus to check the harness; not the evaluation set",
+  "questions": [
+    {
+      "id": "p01",
+      "question": "When do we go public, and where is the event?",
+      "expect": ["launch#date"]
+    },
+    {
+      "id": "p02",
+      "question": "How many vacation days do I get?",
+      "expect": ["handbook#leave"]
+    },
+    {
+      "id": "p03",
+      "question": "What should I do if my computer is stolen?",
+      "expect": ["handbook#equipment"]
+    },
+    {
+      "id": "p04",
+      "question": "How long are nightly copies of the database kept?",
+      "expect": ["security#backup"]
+    },
+    {
+      "id": "p05",
+      "question": "Why do strangers see not found instead of forbidden?",
+      "expect": ["api#hidden"]
+    },
+    {
+      "id": "p06",
+      "question": "What happens to my typing when the wifi dies?",
+      "expect": ["editor#offline"]
+    },
+    {
+      "id": "p07",
+      "question": "Which customer wants guests to view work without registering?",
+      "expect": ["research#atelier-blau"]
+    },
+    {
+      "id": "p08",
+      "question": "A user says a paragraph disappeared. How do I get it back?",
+      "expect": ["support#lost-text"]
+    },
+    {
+      "id": "p09",
+      "question": "Which supplier is not allowed yet?",
+      "expect": ["vendors#algolia"]
+    },
+    {
+      "id": "p10",
+      "question": "What do we pay for payment processing?",
+      "expect": ["vendors#stripe"]
+    },
+    {
+      "id": "p11",
+      "question": "Which position received the most applications?",
+      "expect": ["hiring#intern"]
+    },
+    {
+      "id": "p12",
+      "question": "Who gets called when something breaks at night?",
+      "expect": ["ops#alerts"]
+    },
+    {
+      "id": "p13",
+      "question": "Why did the presentation fail?",
+      "expect": ["retro#bad"]
+    },
+    {
+      "id": "p14",
+      "question": "How quickly must we react to a total outage?",
+      "expect": ["support#priority"]
+    },
+    {
+      "id": "p15",
+      "question": "What is the marketing budget?",
+      "expect": ["launch#budget"]
+    },
+    {
+      "id": "p16",
+      "question": "What is the maximum page size of a list?",
+      "expect": ["api#paging"]
+    }
+  ]
+}

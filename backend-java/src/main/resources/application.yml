@@ -79,6 +79,7 @@ csa:
     daily-real-call-limit: ${AI_DAILY_REAL_CALL_LIMIT:200}
     timeout-ms: ${AI_TIMEOUT_MS:20000}
     rate-limit-per-minute: ${AI_RATE_LIMIT_PER_MINUTE:20}
+    # fake | ollama (local, AI_EMBEDDING_URL=http://localhost:11434, model nomic-embed-text, dim 768) | http (hosted)
     embedding-provider: ${AI_EMBEDDING_PROVIDER:fake}
     embedding-url: ${AI_EMBEDDING_URL:}
     embedding-model: ${AI_EMBEDDING_MODEL:voyage-3.5-lite}

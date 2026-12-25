@@ -30,7 +30,7 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
  *
  * <p>Ranking: (1) keyword candidates from PostgreSQL full text (english), an OR of the query's
  * content words ranked by ts_rank_cd, top KEYWORD_K; (2) vector candidates by dot product of unit
- * vectors (= cosine) for chunks of the SAME embedding model, similarity >= MIN_VECTOR_SIM, top
+ * vectors (= cosine) for chunks of the SAME embedding model, similarity >= the model's minSimilarity, top
  * VECTOR_K; (3) Reciprocal Rank Fusion, score = sum of 1 / (RRF_K + rank); (4) at most `limit`
  * results (<= 12), at most PER_SHEET_MAX from one sheet.
  */
@@ -39,10 +39,12 @@ public class Retrieval {
   public static final int KEYWORD_K = 30;
   public static final int VECTOR_K = 30;
   public static final int RRF_K = 60;
-  public static final double MIN_VECTOR_SIM = 0.2;
   public static final int PER_SHEET_MAX = 4;
-  public static final String RANKING_DESCRIPTION = "RRF(k=" + RRF_K + ") over full-text top " + KEYWORD_K + " and vector top " + VECTOR_K
-      + " (cosine >= " + MIN_VECTOR_SIM + "); max " + PER_SHEET_MAX + " per sheet";
+
+  public static String rankingDescription(EmbeddingProvider embedder) {
+    return "RRF(k=" + RRF_K + ") over full-text top " + KEYWORD_K + " and vector top " + VECTOR_K
+        + " (cosine >= " + embedder.minSimilarity() + "); max " + PER_SHEET_MAX + " per sheet";
+  }
 
   private static final Pattern TOKEN_SAFE = Pattern.compile("^[\\p{L}\\p{N}]+$");
 
@@ -126,15 +128,15 @@ public class Retrieval {
           String.class, String.join(" | ", tokens), workspaceId, userId, types, types);
       addRanks(ranks, ids);
     }
-    List<float[]> vecs = embedder.embed(List.of(query));
-    if (!vecs.isEmpty() && vecs.get(0) != null) {
+    float[] queryVector = embedder.embedQuery(query);
+    if (queryVector != null) {
       List<String> ids = db.queryForList("""
           SELECT id FROM (
             SELECT c.id::text AS id, (SELECT coalesce(sum(a * b), 0) FROM unnest(c.embedding, ?::real[]) AS t(a, b))::float8 AS sim
               FROM %s
              WHERE %s AND c.embedding_model = ? %s) x
-           WHERE sim >= %s ORDER BY sim DESC, id LIMIT %d""".formatted(FROM, AUTH_FILTER, TYPE_FILTER, MIN_VECTOR_SIM, VECTOR_K),
-          String.class, vecs.get(0), workspaceId, userId, embedder.model(), types, types);
+           WHERE sim >= ? ORDER BY sim DESC, id LIMIT %d""".formatted(FROM, AUTH_FILTER, TYPE_FILTER, VECTOR_K),
+          String.class, queryVector, workspaceId, userId, embedder.model(), types, types, embedder.minSimilarity());
       addRanks(ranks, ids);
     }
     if (ranks.isEmpty()) return List.of();

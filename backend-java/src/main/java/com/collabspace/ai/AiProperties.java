@@ -19,7 +19,7 @@ public record AiProperties(
     @DefaultValue("200") int dailyRealCallLimit,
     @DefaultValue("20000") long timeoutMs,
     @DefaultValue("20") int rateLimitPerMinute,
-    /** fake | http */
+    /** fake | ollama (local model, no key) | http (hosted, needs a key) */
     @DefaultValue("fake") String embeddingProvider,
     @DefaultValue("") String embeddingUrl,
     @DefaultValue("voyage-3.5-lite") String embeddingModel,
@@ -31,7 +31,8 @@ public record AiProperties(
 
   public AiProperties {
     if (!chatProvider.equals("fake") && !chatProvider.equals("anthropic")) throw new IllegalStateException("AI_CHAT_PROVIDER must be fake or anthropic");
-    if (!embeddingProvider.equals("fake") && !embeddingProvider.equals("http")) throw new IllegalStateException("AI_EMBEDDING_PROVIDER must be fake or http");
+    if (!embeddingProvider.equals("fake") && !embeddingProvider.equals("http") && !embeddingProvider.equals("ollama"))
+      throw new IllegalStateException("AI_EMBEDDING_PROVIDER must be fake, ollama or http");
     if (maxOutputTokens < 256 || maxOutputTokens > 16_000) throw new IllegalStateException("AI_MAX_OUTPUT_TOKENS must be 256..16000");
     if (dailyRealCallLimit < 0) throw new IllegalStateException("AI_DAILY_REAL_CALL_LIMIT must be >= 0");
     if (timeoutMs < 100 || timeoutMs > 120_000) throw new IllegalStateException("AI_TIMEOUT_MS must be 100..120000");
@@ -41,6 +42,8 @@ public record AiProperties(
     if (chatProvider.equals("anthropic") && anthropicApiKey.isBlank()) throw new IllegalStateException("ANTHROPIC_API_KEY is required when AI_CHAT_PROVIDER=anthropic");
     if (embeddingProvider.equals("http") && (embeddingUrl.isBlank() || embeddingApiKey.isBlank()))
       throw new IllegalStateException("AI_EMBEDDING_URL and AI_EMBEDDING_API_KEY are required when AI_EMBEDDING_PROVIDER=http");
+    if (embeddingProvider.equals("ollama") && embeddingUrl.isBlank())
+      throw new IllegalStateException("AI_EMBEDDING_URL is required when AI_EMBEDDING_PROVIDER=ollama, e.g. http://localhost:11434");
   }
 
   @Override

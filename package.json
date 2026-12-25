@@ -22,6 +22,8 @@
     "test:e2e:day5": "node apps/web/e2e/day5.mjs",
     "test:e2e:day6": "node apps/web/e2e/day6.mjs",
     "eval:ai": "cd backend-java && AI_EVAL_OUT=target/day5-results-fake.json mvn -B -ntp -Dtest=AiEvalTest test",
+    "eval:ai:real": "cd backend-java && AI_EVAL_PROVIDER=anthropic AI_EVAL_OUT=../docs/measurements/ai-eval-real.json mvn -B -ntp -Dtest=AiEvalTest test",
+    "eval:retrieval": "cd backend-java && RETRIEVAL_EVAL_OUT=${RETRIEVAL_EVAL_OUT:-target/retrieval-eval.json} mvn -B -ntp -Dtest=RetrievalEvalTest test",
     "dev:api": "cd backend-java && mvn -B -ntp spring-boot:run",
     "test:java": "cd backend-java && mvn -B -ntp verify",
     "bench": "node apps/web/scripts/bench.mjs",

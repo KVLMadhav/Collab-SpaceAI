@@ -1,0 +1,381 @@
+{
+  "version": "corpus-v1",
+  "sheets": [
+    {
+      "key": "launch",
+      "type": "RICH_TEXT",
+      "title": "Launch plan",
+      "items": [
+        {
+          "key": "goal",
+          "heading": "Goal",
+          "text": "The pilot must onboard twelve design agencies before we open sign-up to everyone."
+        },
+        {
+          "key": "date",
+          "heading": "Launch date",
+          "text": "The product goes public on 15 March 2027. The event takes place in Lisbon."
+        },
+        {
+          "key": "budget",
+          "heading": "Marketing budget",
+          "text": "We can spend 40000 euros on marketing in the first quarter. Two thirds of it goes to partner events."
+        },
+        {
+          "key": "risk",
+          "heading": "Biggest risk",
+          "text": "Legal has not finished the review of where customer data is stored. If it slips, the launch slips."
+        },
+        {
+          "key": "rollback",
+          "heading": "If it goes wrong",
+          "text": "We switch the landing page back to the waiting list and keep the pilot agencies on the old version."
+        }
+      ]
+    },
+    {
+      "key": "handbook",
+      "type": "RICH_TEXT",
+      "title": "Team handbook",
+      "items": [
+        {
+          "key": "hours",
+          "heading": "Core hours",
+          "text": "Everybody is reachable from 10:00 to 15:00 Berlin time. Outside of that, plan your own day."
+        },
+        {
+          "key": "leave",
+          "heading": "Holidays",
+          "text": "Each person has 28 paid days off a year. Ask your lead two weeks ahead for anything longer than three days."
+        },
+        {
+          "key": "sick",
+          "heading": "Being ill",
+          "text": "Send a short message to your lead before 09:30. A doctor's note is needed from the fourth day."
+        },
+        {
+          "key": "travel",
+          "heading": "Business trips",
+          "text": "Book trains instead of flights when the ride is under six hours. Hotels are paid up to 140 euros a night."
+        },
+        {
+          "key": "equipment",
+          "heading": "Laptops and screens",
+          "text": "A new laptop is ordered every four years. Report a stolen device to security within one hour."
+        }
+      ]
+    },
+    {
+      "key": "security",
+      "type": "RICH_TEXT",
+      "title": "Security policy",
+      "items": [
+        {
+          "key": "passwords",
+          "heading": "Passwords",
+          "text": "Use the company password manager. Passwords have at least 14 characters and are never shared in chat."
+        },
+        {
+          "key": "access",
+          "heading": "Access reviews",
+          "text": "Every quarter each system owner removes accounts of people who left or changed teams."
+        },
+        {
+          "key": "incident",
+          "heading": "Reporting an incident",
+          "text": "Call the on-call engineer first, then write down what happened. Do not switch the machine off."
+        },
+        {
+          "key": "backup",
+          "heading": "Backups",
+          "text": "The database is copied every night and kept for 35 days. A restore is rehearsed twice a year."
+        },
+        {
+          "key": "encryption",
+          "heading": "Encryption",
+          "text": "Customer files are encrypted at rest. Traffic between services uses TLS 1.3."
+        }
+      ]
+    },
+    {
+      "key": "api",
+      "type": "RICH_TEXT",
+      "title": "API guidelines",
+      "items": [
+        {
+          "key": "versioning",
+          "heading": "Versioning",
+          "text": "The version is part of the path, such as /api/v1. A breaking change needs a new version."
+        },
+        {
+          "key": "errors",
+          "heading": "Error format",
+          "text": "Every error has a code, a message and a request id. Clients must not parse the message."
+        },
+        {
+          "key": "paging",
+          "heading": "Pagination",
+          "text": "Lists return a cursor. A page holds 50 entries by default and 100 at most."
+        },
+        {
+          "key": "limits",
+          "heading": "Rate limits",
+          "text": "A client may send 600 requests per minute. After that it gets status 429 with a retry time."
+        },
+        {
+          "key": "hidden",
+          "heading": "Hidden resources",
+          "text": "A person outside a workspace gets 404 and never 403, so that nobody can find out which ids exist."
+        }
+      ]
+    },
+    {
+      "key": "editor",
+      "type": "RICH_TEXT",
+      "title": "How live editing works",
+      "items": [
+        {
+          "key": "merge",
+          "heading": "Merging edits",
+          "text": "Two people can type in the same paragraph at once. Each change has a unique id, so every copy ends with the same text."
+        },
+        {
+          "key": "saving",
+          "heading": "Saving",
+          "text": "Changes are collected for a short moment and written together. The editor shows a confirmation only after the commit."
+        },
+        {
+          "key": "offline",
+          "heading": "Losing the connection",
+          "text": "Edits made offline stay in the browser tab and are sent when the network returns. Closing the tab loses them."
+        },
+        {
+          "key": "cursors",
+          "heading": "Seeing others",
+          "text": "Coloured cursors show who is in the document. This information is never stored."
+        },
+        {
+          "key": "relay",
+          "heading": "Several servers",
+          "text": "Redis carries changes between server instances. If Redis is down, instances fall back to reading the database."
+        }
+      ]
+    },
+    {
+      "key": "research",
+      "type": "RICH_TEXT",
+      "title": "Customer interviews",
+      "items": [
+        {
+          "key": "studio-nord",
+          "heading": "Studio Nord",
+          "text": "They lose about an hour a day looking for the newest version of a file. They would pay for one place to look."
+        },
+        {
+          "key": "atelier-blau",
+          "heading": "Atelier Blau",
+          "text": "Their clients refuse to create an account. A link that opens without signing in would close the deal."
+        },
+        {
+          "key": "form-funktion",
+          "heading": "Form & Funktion",
+          "text": "The team works on trains and complains that other tools stop when the signal drops."
+        },
+        {
+          "key": "kleinhaus",
+          "heading": "Kleinhaus",
+          "text": "The owner wants a monthly invoice instead of a credit card charge."
+        },
+        {
+          "key": "summary",
+          "heading": "What we learned",
+          "text": "Finding things matters more than writing them. Price was mentioned by only one of the four studios."
+        }
+      ]
+    },
+    {
+      "key": "support",
+      "type": "RICH_TEXT",
+      "title": "Support playbook",
+      "items": [
+        {
+          "key": "priority",
+          "heading": "Priorities",
+          "text": "If nobody can work, answer within 30 minutes. A question about how something works can wait until the next day."
+        },
+        {
+          "key": "refund",
+          "heading": "Refunds",
+          "text": "We give the money back within 30 days, no reason needed. Later requests go to finance."
+        },
+        {
+          "key": "lost-text",
+          "heading": "Missing text",
+          "text": "Open the history, compare the last two revisions and restore the right one. Restoring never deletes newer revisions."
+        },
+        {
+          "key": "locked-out",
+          "heading": "Cannot sign in",
+          "text": "After ten wrong attempts the account waits for one minute. Never reset a password over the phone."
+        },
+        {
+          "key": "tone",
+          "heading": "How we write",
+          "text": "Say what went wrong and what happens next. No blame and no exclamation marks."
+        }
+      ]
+    },
+    {
+      "key": "vendors",
+      "type": "TABLE",
+      "title": "Vendor costs",
+      "columns": ["Vendor", "Purpose", "Monthly cost (EUR)", "Status"],
+      "items": [
+        {
+          "key": "hetzner",
+          "cells": ["Hetzner", "Servers", 1800, "Approved"]
+        },
+        {
+          "key": "algolia",
+          "cells": ["Algolia", "Search engine", 650, "Blocked by legal"]
+        },
+        {
+          "key": "stripe",
+          "cells": ["Stripe", "Card payments", 120, "Approved"]
+        },
+        {
+          "key": "postmark",
+          "cells": ["Postmark", "Sending email", 45, "Approved"]
+        },
+        {
+          "key": "figma",
+          "cells": ["Figma", "Interface design", 240, "Under review"]
+        }
+      ]
+    },
+    {
+      "key": "hiring",
+      "type": "TABLE",
+      "title": "Hiring pipeline",
+      "columns": ["Role", "Stage", "Candidates", "Lead"],
+      "items": [
+        {
+          "key": "backend",
+          "cells": ["Backend engineer", "Final interview", 3, "Priya"]
+        },
+        {
+          "key": "designer",
+          "cells": ["Product designer", "Portfolio review", 11, "Tom"]
+        },
+        {
+          "key": "support-lead",
+          "cells": ["Support lead", "Offer sent", 1, "Marta"]
+        },
+        {
+          "key": "data",
+          "cells": ["Data analyst", "On hold until summer", 0, "Priya"]
+        },
+        {
+          "key": "intern",
+          "cells": ["Working student", "Job ad published", 24, "Tom"]
+        }
+      ]
+    },
+    {
+      "key": "sprint",
+      "type": "TASK_BOARD",
+      "title": "Sprint board",
+      "items": [
+        {
+          "key": "questionnaire",
+          "title": "Complete the bank's security questionnaire",
+          "text": "The bank pilot cannot start before we answer its 80 questions."
+        },
+        {
+          "key": "onboarding",
+          "title": "Write the getting started guide",
+          "text": "A new agency should create its first sheet without calling us."
+        },
+        {
+          "key": "slow-search",
+          "title": "Search takes four seconds in big workspaces",
+          "text": "Measure first. The likely cause is comparing every vector one by one."
+        },
+        {
+          "key": "dark-mode",
+          "title": "Dark colour theme",
+          "text": "Asked for by seven pilot users who work at night."
+        },
+        {
+          "key": "flaky-test",
+          "title": "Unstable convergence test",
+          "text": "One run in twelve ends with different text in two browsers."
+        }
+      ]
+    },
+    {
+      "key": "ops",
+      "type": "TASK_BOARD",
+      "title": "Operations board",
+      "items": [
+        {
+          "key": "certificate",
+          "title": "Renew the TLS certificate",
+          "text": "It expires on 2 February. Browsers will show a warning after that."
+        },
+        {
+          "key": "disk",
+          "title": "Database disk is 82 percent full",
+          "text": "Remove old change logs or buy a bigger volume."
+        },
+        {
+          "key": "alerts",
+          "title": "Nobody is woken up at night",
+          "text": "Alerts are visible on a web page only. Connect them to the phone of the person on call."
+        },
+        {
+          "key": "audit",
+          "title": "Export the audit log for the auditor",
+          "text": "They need all events from October to December as a file."
+        },
+        {
+          "key": "restore",
+          "title": "Practise a database restore",
+          "text": "Take last night's copy, load it on an empty server and note how long it takes."
+        }
+      ]
+    },
+    {
+      "key": "retro",
+      "type": "RICH_TEXT",
+      "title": "Retrospective November",
+      "items": [
+        {
+          "key": "good",
+          "heading": "What went well",
+          "text": "Pair reviews caught two permission bugs before release."
+        },
+        {
+          "key": "bad",
+          "heading": "What hurt",
+          "text": "The demo failed because the seed data was missing on the new machine."
+        },
+        {
+          "key": "slow",
+          "heading": "What slowed us down",
+          "text": "The build took eleven minutes, so people started working on something else and lost focus."
+        },
+        {
+          "key": "actions",
+          "heading": "What we change",
+          "text": "One command sets up the demo. The slowest tests run in parallel."
+        },
+        {
+          "key": "thanks",
+          "heading": "Thanks",
+          "text": "Marta covered three weekends of support alone."
+        }
+      ]
+    }
+  ]
+}

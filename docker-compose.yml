@@ -6,6 +6,10 @@
 #     JWT_SECRET=$(openssl rand -hex 32) docker compose --profile app up -d --build --wait
 #   Add Prometheus with the Day 7 alert rules (http://localhost:9090), needs a metrics token:
 #     METRICS_TOKEN=$(openssl rand -hex 24) JWT_SECRET=... docker compose --profile app --profile observability up -d
+#   Add real local embeddings (Ollama, about 0.7 GB RAM; the model is downloaded once):
+#     docker compose --profile embeddings up -d ollama && docker compose exec ollama ollama pull nomic-embed-text
+#     AI_EMBEDDING_PROVIDER=ollama AI_EMBEDDING_URL=http://ollama:11434 AI_EMBEDDING_MODEL=nomic-embed-text \
+#       AI_EMBEDDING_DIM=768 JWT_SECRET=... docker compose --profile app --profile embeddings up -d
 #   Reset everything, including the database volume:
 #     docker compose --profile app down -v
 services:
@@ -59,6 +63,9 @@ services:
       RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-600}
       AI_CHAT_PROVIDER: ${AI_CHAT_PROVIDER:-fake}
       AI_EMBEDDING_PROVIDER: ${AI_EMBEDDING_PROVIDER:-fake}
+      AI_EMBEDDING_URL: ${AI_EMBEDDING_URL:-}
+      AI_EMBEDDING_MODEL: ${AI_EMBEDDING_MODEL:-voyage-3.5-lite}
+      AI_EMBEDDING_DIM: ${AI_EMBEDDING_DIM:-256}
       AI_REAL_CALLS_ENABLED: ${AI_REAL_CALLS_ENABLED:-false}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       # GET /metrics needs this bearer token. Empty means loopback only, which no other container is.
@@ -80,6 +87,14 @@ services:
     ports: ['127.0.0.1:${WEB_PORT:-8080}:8080']
     depends_on:
       api: { condition: service_healthy }
+    restart: unless-stopped
+
+  # Embedding model on this machine: no key, no cost, and workspace text does not leave it.
+  ollama:
+    profiles: [embeddings]
+    image: ollama/ollama:0.40.26
+    volumes: ['ollama:/root/.ollama']
+    ports: ['127.0.0.1:${OLLAMA_PORT:-11434}:11434']
     restart: unless-stopped
 
   # Day 7: scrapes the API's /metrics over the compose network and evaluates deploy/observability/alerts.yml.
@@ -117,3 +132,4 @@ networks:
 volumes:
   pgdata:
   redisdata:
+  ollama:

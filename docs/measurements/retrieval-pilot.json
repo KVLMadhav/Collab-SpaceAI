@@ -1,0 +1,70 @@
+{
+  "corpus" : "corpus-v1",
+  "corpusItems" : 60,
+  "questionSet" : "questions-pilot.json",
+  "author" : "pilot, written together with the corpus to check the harness; not the evaluation set",
+  "questions" : 16,
+  "results" : [ {
+    "embeddingModel" : "fake-hash-256",
+    "minSimilarity" : 0.2,
+    "recallAt5" : 0.563,
+    "mrrAt10" : 0.469,
+    "hitsAt5" : 9,
+    "failures" : [ {
+      "id" : "p05",
+      "question" : "Why do strangers see not found instead of forbidden?",
+      "expected" : [ "api#hidden" ],
+      "rank" : null,
+      "top5" : [ "editor#cursors", "handbook#travel", "research#kleinhaus" ]
+    }, {
+      "id" : "p06",
+      "question" : "What happens to my typing when the wifi dies?",
+      "expected" : [ "editor#offline" ],
+      "rank" : null,
+      "top5" : [ "security#incident", "support#tone" ]
+    }, {
+      "id" : "p07",
+      "question" : "Which customer wants guests to view work without registering?",
+      "expected" : [ "research#atelier-blau" ],
+      "rank" : 6,
+      "top5" : [ "research#form-funktion", "editor#relay", "support#priority", "research#kleinhaus", "hiring#intern" ]
+    }, {
+      "id" : "p08",
+      "question" : "A user says a paragraph disappeared. How do I get it back?",
+      "expected" : [ "support#lost-text" ],
+      "rank" : null,
+      "top5" : [ "support#refund", "sprint#onboarding", "api#hidden", "editor#merge", "api#limits" ]
+    }, {
+      "id" : "p09",
+      "question" : "Which supplier is not allowed yet?",
+      "expected" : [ "vendors#algolia" ],
+      "rank" : null,
+      "top5" : [ ]
+    }, {
+      "id" : "p11",
+      "question" : "Which position received the most applications?",
+      "expected" : [ "hiring#intern" ],
+      "rank" : null,
+      "top5" : [ ]
+    }, {
+      "id" : "p14",
+      "question" : "How quickly must we react to a total outage?",
+      "expected" : [ "support#priority" ],
+      "rank" : null,
+      "top5" : [ "launch#goal", "api#errors" ]
+    } ]
+  }, {
+    "embeddingModel" : "ollama:nomic-embed-text:768",
+    "minSimilarity" : 0.55,
+    "recallAt5" : 0.938,
+    "mrrAt10" : 0.884,
+    "hitsAt5" : 15,
+    "failures" : [ {
+      "id" : "p08",
+      "question" : "A user says a paragraph disappeared. How do I get it back?",
+      "expected" : [ "support#lost-text" ],
+      "rank" : 7,
+      "top5" : [ "support#tone", "editor#merge", "sprint#onboarding", "editor#relay", "launch#rollback" ]
+    } ]
+  } ]
+}
