@@ -1,0 +1,21 @@
+Main two-user browser workflow (apps/web/e2e/day6.mjs) against the single-server stack with HTTPS, on ONE local machine
+Stack: docker-compose.yml + docker-compose.vm.yml, DOMAIN=localhost (certificate signed by Caddy itself), 2026-12-25
+This is NOT a public deployment.
+
+PASS Ann created "Day 6 Team", signed out, signed in again and reached it with the workspace switcher
+PASS Ben joined through an invitation link (token in the URL fragment) as EDITOR; Vic was added as VIEWER
+PASS Ann created all five sheet types from the sidebar form (keyboard Enter); each opened at /w/<ws>/s/<sheet> with focus on its heading
+PASS Ctrl+B bolded a selection; Ann and Ben typed into the same block at once and both views and the database converged on "Note: Budget stays at 10k for Q1"
+PASS focus view at 1366x768 hides the sidebar, keeps the back link, save status and exit button on screen while scrolling, and survives a reload
+PASS table: typed number column, Alt+Arrow/Alt+Home moved between cells, sorting is announced with aria-sort and saved
+PASS task board: a task was assigned to Ben, given a due date and moved to "Doing" with the Status menu (no dragging); Ben was notified
+PASS diagram: two labelled shapes connected from menus, moved 40 px with the keyboard, connection listed as text
+PASS note: text and a link to the plan saved live
+PASS Ben commented on block 2 and mentioned @Ann; Ann got a notification and it opened the highlighted thread
+PASS Ann saved a named version, changed the text, previewed the version in History and restored it; Ben sees the restored text
+PASS assistant (fake provider) answered with a [S1] source link; a suggested task was created only after Ann confirmed it
+PASS workspace search found the note; the query lives in the URL
+PASS Vic (viewer) sees a read-only sheet with no edit controls and a forged save gets 403; Ben (editor) has no permanent delete; unknown workspace is 404
+PASS offline: banner shown, an edit typed offline was kept and saved after reconnecting; unknown sheet and unknown page have clear states; skip link works
+PASS at 683 px wide (1366 px at 200% zoom) overview, rich text sheet and assistant need no horizontal scrolling
+PASS no page errors or 5xx responses in any session; 17 views scanned with axe-core, 0 violations

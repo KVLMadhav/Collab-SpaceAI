@@ -1,0 +1,49 @@
+Check list, 2026-12-25, branch roadmap-improvements
+Machine: 4 vCPU Intel Xeon 2.30 GHz, 15 GB RAM
+
+pnpm lint                       PASS
+pnpm test                       PASS (38 + 46 = 84)
+pnpm build                      PASS
+pnpm format:check               PASS
+
+mvn -B -ntp verify, run as two parallel parts from identical copies of the source (1 + 228 = 229 tests)
+part 1: -Dtest=CrashRecoveryTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 87.23 s -- in com.collabspace.CrashRecoveryTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+part 2: -Dtest=!CrashRecoveryTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.417 s -- in com.collabspace.collab.yjs.YDocLocalEditsTest
+[INFO] Tests run: 40, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.585 s -- in com.collabspace.collab.yjs.YDocDifferentialTest
+[INFO] Tests run: 60, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.783 s -- in com.collabspace.collab.CollabDocTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.456 s -- in com.collabspace.ai.AiUnitTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.711 s -- in com.collabspace.ai.RealProviderStubTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 12.51 s -- in com.collabspace.GlobalRateLimitTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.612 s -- in com.collabspace.GracefulShutdownTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.032 s -- in com.collabspace.AiEvalTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.031 s -- in com.collabspace.observability.MetricsControllerTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.017 s -- in com.collabspace.CollabAbuseTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.397 s -- in com.collabspace.Day3Test
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 9.872 s -- in com.collabspace.ResilienceTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 7.807 s -- in com.collabspace.Day4Test
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.478 s -- in com.collabspace.AuthorizationTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.364 s -- in com.collabspace.SheetCatalogTest
+[INFO] Tests run: 29, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.440 s -- in com.collabspace.AiTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.107 s -- in com.collabspace.MigrationAndHealthTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.287 s -- in com.collabspace.PasswordHasherTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.637 s -- in com.collabspace.LifecycleTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.587 s -- in com.collabspace.WorkspaceTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.472 s -- in com.collabspace.ForwardedClientTest
+[INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.406 s -- in com.collabspace.SheetContentTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.671 s -- in com.collabspace.RetrievalEvalTest
+[INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.560 s -- in com.collabspace.AuthTest
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.029 s -- in com.collabspace.ContentSchemasTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.213 s -- in com.collabspace.MetricsTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.319 s -- in com.collabspace.MultiInstanceTest
+[INFO] Tests run: 228, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+
+pnpm test
+packages/shared test:  Test Files  3 passed (3)
+packages/shared test:       Tests  38 passed (38)
+apps/web test:  Test Files  6 passed (6)
+apps/web test:       Tests  46 passed (46)

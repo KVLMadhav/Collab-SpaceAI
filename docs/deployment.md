@@ -45,7 +45,7 @@ behaviour is marked **assumption** below and must be checked on the first deploy
    Cloud SQL Java connector or pin the server CA.
 4. **Monitoring.** The Java API serves Prometheus metrics at `/metrics` behind `METRICS_TOKEN`, and
    `deploy/observability/` holds the scrape config and 16 alert rules (see `docs/observability.md`). The
-   Terraform does not deploy a Prometheus or Alertmanager on Google Cloud, and no alert is delivered.
+   Terraform does not deploy Prometheus or Alertmanager on Google Cloud, so no alert is delivered there.
    **Not designed for the cloud.**
 
 ## Release procedure
@@ -108,10 +108,54 @@ exempt from the rate limiter, so a Redis outage shows as a failed probe rather t
 - Two releases in quick succession can briefly run old and new API code side by side; the CRDT protocol version
   check (`PROTOCOL_MISMATCH`) asks old clients to reload when the wire protocol changes.
 
-## Cost notes (no figures)
+## Choosing a host
 
-Prices change and depend on region and discounts, so check the Google Cloud pricing calculator before
-deploying. What drives the bill in this configuration:
+Status: **NOT TESTED.** Nothing is deployed; the choice and the payment are the project owner's.
+
+| | Google Cloud (`deploy/gcp`) | One small server (`docker-compose.vm.yml`) |
+| --- | --- | --- |
+| Cost per month, before VAT and traffic | about $153 to $158 | about €6, plus a domain |
+| Made of | Cloud Run API always on $47 to $53, Cloud SQL `db-custom-1-3840` $51, Memorystore 1 GB $36, load balancer $18 | Hetzner CX23 (2 vCPU, 4 GB) €5.99; CX33 (8 GB) €8.99 if Ollama runs there too |
+| Survives the loss of a machine | the API does; database and Redis are single-zone in this setup | no |
+| Backups | automatic, point in time | your job: a nightly `pg_dump` copied elsewhere |
+| Tested here | `terraform validate` only | full stack with HTTPS on a local machine, two browsers converged |
+
+List prices of 2026-12-24 for `europe-west1`. The Memorystore price is from the general table and was not confirmed for
+that region. Sources: [Cloud Run](https://cloud.google.com/run/pricing),
+[Memorystore](https://cloud.google.com/memorystore/redis/pricing),
+[load balancing](https://cloud.google.com/load-balancing/pricing),
+[Cloud SQL estimate](https://exodus.elim.io/blog/cloud-sql-smallest-instances-and-what-they-cost),
+[Hetzner](https://costgoat.com/pricing/hetzner). The last two are third-party pages: check the provider's page before paying.
+
+**Recommendation: the small server.** A portfolio needs a URL that works, and nothing about this load needs more.
+
+### Steps for the small server
+
+```bash
+# On the server (Docker installed, ports 80 and 443 open, the domain's A record points here)
+git clone https://github.com/KVLMadhav/Collab-SpaceAI.git && cd Collab-SpaceAI
+printf 'DOMAIN=collab.example.com\nJWT_SECRET=%s\nCOMPOSE_FILE=docker-compose.yml:docker-compose.vm.yml\n' "$(openssl rand -hex 32)" > .env
+docker compose --profile app up -d --build --wait
+```
+
+Before inviting anyone: change the PostgreSQL password in `docker-compose.yml` (it is a local example, reachable
+from the server itself only), set up the nightly backup and restore it once.
+
+Then run the two-browser scenario against the live URL and record the result here:
+
+```bash
+E2E_EXTERNAL_API=1 E2E_READY_URL=https://<domain>/healthz WEB_URL=https://<domain> node apps/web/e2e/day6.mjs
+```
+
+### What was checked locally (2026-12-25)
+
+With `DOMAIN=localhost`: HTTPS and HSTS answer, a forged `X-Forwarded-For` does not reset the rate limit, and the
+main two-user browser workflow passes (`docs/measurements/https-stack-two-browsers.txt`). A real certificate, a real
+network and a real domain were **not** part of it.
+
+## Cost drivers on Google Cloud
+
+What drives the bill in this configuration:
 
 - **Always on, even with zero users:** Cloud SQL instance (largest item; `REGIONAL` HA roughly doubles it),
   Memorystore instance, one warm API instance with CPU always allocated, the load balancer's forwarding rules.

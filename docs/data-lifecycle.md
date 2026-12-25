@@ -11,7 +11,7 @@ other people use (409 `OWNS_SHARED_WORKSPACES`, with the list), so no team ends 
 | Data | What happens |
 | --- | --- |
 | Name, email, password hash | Overwritten. The row stays as "Deleted user" with an address under `.invalid` |
-| Sessions | Deleted. Open sockets close with code 4401, old cookies get 401 |
+| Sessions | Deleted. Open sockets close with code 4401, old cookies get 401, and an open notification stream ends within 15 seconds |
 | Workspaces where the person is the only member | Deleted with sheets, history, comments and audit events |
 | Comments, in every workspace, also ones left long ago | Text replaced by "(deleted)" |
 | Other people's notifications that quote those comments or mention the name | Deleted |

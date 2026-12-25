@@ -75,17 +75,17 @@ flowchart LR
 | Dependency scan | none run on the current dependency set | **NOT TESTED** |
 | Data retention (pruning of revisions, done outbox rows, old notifications) | none | **GAP** |
 | User data export | none | **GAP** |
-| Account deletion | none (sheets can be permanently deleted by managers; audited) | **GAP** |
+| Account deletion and workspace export | `LifecycleTest`: the name, email and comment text are in no table afterwards; sessions and sockets end; password asked again and rate limited; export for owners and admins only, outsiders 404 | **PASS** |
 | Metrics endpoint hidden without the token; no ids or secrets in labels | `MetricsControllerTest`, `MetricsTest.scrapeAfterRealTrafficHasEveryAlertedSeriesAndNoIdsOrSecrets`, CI `containers` job | **PASS** |
 | WebSocket abuse: foreign origin, oversized frame, message flood | `CollabAbuseTest` | **PASS** |
-| Alert delivery to a person (Alertmanager, paging) | rules exist in `deploy/observability/alerts.yml`; nothing delivers them | **GAP** |
+| Alert delivery | a real `ApiInstanceDown` reached a local webhook receiver (`docs/measurements/alert-delivery.txt`) | **PASS** (local receiver) / **NOT TESTED** (a person's phone or mailbox) |
 | Malware scanning of uploads | the product has no file uploads | not applicable |
 | Penetration test by a third party, screen-reader audit, load test on real infrastructure | none | **NOT TESTED** |
 
 ## Remaining risks (ranked)
 
-1. **No retention or account deletion.** Personal data (names, e-mails in `users`, comment text) has no
-   deletion path. Required before any public deployment with real users (GDPR-style obligations).
+1. **No retention jobs.** Accounts can be deleted, but audit events and expired sessions are kept without limit,
+   text typed into shared sheets stays, and backups keep old data (`docs/data-lifecycle.md`).
 2. **Redis outage = API outage.** The shared rate limiter fails closed (deliberate: no unlimited login
    guessing). `ResilienceTest` shows retryable 503s and a clean recovery, but no request is served meanwhile.
 3. **Awareness spoofing is untested.** A client that claims another client's cursor id is refused in

@@ -103,7 +103,7 @@ validates path, query and body (400 `VALIDATION_ERROR`) -> `Auth.actor()` verifi
   `AI_REAL_CALLS_ENABLED=true` and then capped per day. Instruction-like text in content is passed as
   data with a warning, and questions, evidence and answers are never logged. Providers: a deterministic
   fake (default), Anthropic's Java SDK (`AI_CHAT_PROVIDER=anthropic`, model `claude-opus-5-5` by default),
-  and an OpenAI-compatible HTTP embeddings endpoint. Every answer says which kind of provider wrote it.
+  a local Ollama embedding model (`AI_EMBEDDING_PROVIDER=ollama`) and an OpenAI-compatible HTTP embeddings endpoint. Every answer says which kind of provider wrote it.
 
 ## Run it
 
@@ -163,6 +163,9 @@ suite at running servers with `CSA_TEST_JDBC_URL`, `CSA_TEST_DB_USER`, `CSA_TEST
 | `Day3Test`               | two WebSocket clients sync live, concurrent edits converge, presence, checkpoint of the live doc, access removal closes the socket, restore resets the epoch, viewers are read-only, no session = no socket                                                                                                                                                                                                                                                                                             |
 | `AiTest`                 | Day 5 against the fake providers: indexing of every type, idempotency, racing indexers, model change, delete cleanup; outsiders 404, no cross-workspace content, archive and removed members filtered in SQL, stale-index labelling; cited answers with stable links, insufficient evidence, forged citations, schema/size/timeout/cancel errors; injection as data, no content in logs, kill switch, rate limit, real-call budget; summary, decisions, proposals with accept/dismiss and member checks |
 | `AiEvalTest`             | the versioned evaluation set (`day5-fixture-v1`, 15 cases): retrieval hit@5, answer source hit, citation validity and refusal correctness against fixed thresholds (fake providers only)                                                                                                                                                                                                                                                                                                                |
+| `RetrievalEvalTest`      | recall@5 and MRR@10 of the old and new embeddings on a fixed corpus (new model only when an Ollama URL is given)                                                                                                                                                                                                                                                                                                                                                                                        |
+| `RealProviderStubTest`   | what the Ollama and Claude providers send and which answers they refuse, against a local stub                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `LifecycleTest`          | account deletion erases the person from every table and keeps the team's work; workspace export and its roles                                                                                                                                                                                                                                                                                                                                                                                           |
 | `AiUnitTest`             | chunking, the support check, injection flag, strict output schemas, fake embeddings, the HTTP embedder against a local stub server                                                                                                                                                                                                                                                                                                                                                                      |
 | `ForwardedClientTest`    | behind a configured proxy: separate limits per forwarded client, an address the client prepends is ignored, an untrusted private address is not skipped, sessions and audit store the real address                                                                                                                                                                                                                                                                                                      |
 | `GracefulShutdownTest`   | SIGTERM-style stop with graceful shutdown while a socket is editing and a notification stream is open: close code 1001, the live edit reaches the REST copy, the stream ends, the stop takes well under the grace period                                                                                                                                                                                                                                                                                |
@@ -173,7 +176,7 @@ The Yjs fixtures in `src/test/resources/yjs` were recorded with the scripts in `
 Node for this module. Regenerate the sheet-mapping fixtures with
 `node backend-java/src/test/node/collab-doc-fixtures.mjs` from the repository root.
 
-Last local run (2026-12-16, Day 7): `mvn -B -ntp verify`, **217 tests, 0 failures, 0 errors, 0 skipped**, against
+Last local run (2026-12-25): `mvn -B -ntp verify`, **229 tests, 0 failures, 0 errors, 0 skipped**, against
 local PostgreSQL 16.15 and Redis 7.0.15 through the `CSA_TEST_*` variables. The evaluation set scored 1.0 on
 all four metrics with the fake providers (that measures the fake pipeline, not answer quality). CI runs
 `mvn verify` with Testcontainers in the `java` job of `.github/workflows/ci.yml`, and the `browser` job runs
@@ -190,11 +193,15 @@ the Day 3 to Day 6 browser workflows against this backend.
   instances on one machine, never behind a real load balancer. Flushing a room before a checkpoint or restore waits for a running snapshot.
 - **The notification stream notices a logout at its next recheck** (15 s by default), not immediately.
 - **Day 7 (metrics, alert rules, fault-injection, crash-recovery, abuse and two-instance tests, benchmarks)** is
-  built; see `docs/day-7-report.md` and `docs/observability.md`. Alerts are not delivered anywhere (no
-  Alertmanager). **Not built:** OpenAPI docs.
-- **Day 5 was tested with the fake providers only.** No call to a real Claude model and no real
-  embeddings service was made; the Anthropic provider compiles against the SDK and is off by default.
-  The evaluation numbers measure the fake pipeline, not answer quality.
+  built; see `docs/day-7-report.md` and `docs/observability.md`. Alerts reached a local receiver, never a person.
+  **Not built:** OpenAPI docs.
+- **No real Claude model was ever called.** The request and the stop reasons are tested against a local stub
+  (`RealProviderStubTest`); the provider is off by default. Real embeddings (Ollama) were measured on a small
+  pilot only (`docs/evaluation/README.md`).
+- **The indexer calls the embedding model inside a database transaction**, so a slow model keeps a connection
+  busy.
+- **Account deletion** keeps text typed into shared sheets, and there are no retention jobs
+  (`docs/data-lifecycle.md`).
 - **A closed browser tab does not cancel an AI call here.** The service supports cancellation (tested
   directly), but the routes do not yet wire a client disconnect to it, so the call runs until it
   finishes or reaches `AI_TIMEOUT_MS`.

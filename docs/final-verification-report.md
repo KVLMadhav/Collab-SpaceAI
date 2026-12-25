@@ -79,14 +79,32 @@ private address as a proxy, so a client could forge `X-Forwarded-For` to get a f
 against the production containers (17 views, 0 axe-core violations) and a graceful stop and restart with no data
 lost.
 
+## 6b. Improvement roadmap (2026-12-25)
+
+Status per phase: `docs/progress.md`. Machine: 4 vCPU Intel Xeon 2.30 GHz, 15 GB RAM, Docker available.
+
+| Check | Command | Result | Observed |
+| --- | --- | --- | --- |
+| Format, lint, JavaScript tests, build | `pnpm format:check && pnpm lint && pnpm test && pnpm build` | **PASS** | shared 38, web 46, 0 failed (`docs/measurements/checks-2026-12-25.txt`) |
+| Java tests | `mvn -B -ntp verify` (Testcontainers) | **PASS** | **229** tests, 0 failed, 0 skipped (run in two parallel parts) |
+| Crash recovery, 10 rounds | `CrashRecoveryTest`, three runs | **PASS** | 3 of 3, 0 acknowledged edits lost |
+| Retrieval pilot, old and new embeddings | `pnpm eval:retrieval` with Ollama | **PASS** (runs) | recall@5 0.563 and 0.938 on 16 pilot questions; not the evaluation set |
+| Assistant with a real model | `pnpm eval:ai:real` | **NOT TESTED** | paid run not approved |
+| Fresh clone, three README commands | see `docs/measurements/fresh-clone.txt` | **PASS** | from the local branch; needed a CA file for this machine's proxy |
+| HTTPS single-server stack | `docker-compose.vm.yml`, `DOMAIN=localhost`, Day 6 workflow | **PASS** (local) | two browsers converged, 17 views, 0 axe-core violations |
+| Alert delivery | API stopped, Alertmanager to a local receiver | **PASS** (local) | `docs/measurements/alert-delivery.txt` |
+| Prometheus, Alertmanager and rule files | `promtool check config`, `promtool test rules`, `amtool check-config` | **PASS** | 16 rules |
+| Notification stream closed by the browser | `Day4Test#aBrowserThatDisappearsIsNotAServerError` | **PASS** after a fix | failed first: each closed tab was logged and counted as `INTERNAL_ERROR` (14 in one browser run); found on the new dashboard |
+| Public deployment | none | **NOT TESTED** | host not chosen |
+
 ## 6. Still not tested
 
-Real AI model, cloud deployment, screen readers, alert delivery (no Alertmanager), dashboards, traces, data
-retention, account deletion and export. Not run on this machine: promtool, Docker and browsers (CI only).
+Real AI model, retrieval on 30 independent questions, public deployment, screen readers, alert delivery to a
+person, traces and data retention jobs. The Day 7 run in sections 1 to 6a left promtool, Docker and browsers to CI; section 6b ran them locally.
 
 ## 7. Decision
 
 Fit for a **local demo** of Days 1 to 7 on Java and JavaScript. All six CI jobs passed on 2026-12-15 (Days 1 to 5: run 49488578975; Day 6: run 49502693811); Day 7 CI: see `day-7-report.md` section 5.
-Not fit for production: no cloud deployment has been tried, the real AI model has never been called, alerts are
-not delivered anywhere, and there is no data retention, export or account deletion (section 6 and
+Not fit for production: no cloud deployment has been tried, the real AI model has never been called, alerts
+reach only a local receiver, and there are no retention jobs (section 6 and
 `docs/threat-model.md`).
