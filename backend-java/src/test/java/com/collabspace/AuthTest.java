@@ -10,6 +10,16 @@ import com.collabspace.support.IntegrationTest;
 class AuthTest extends IntegrationTest {
 
   @Test
+  void everyAnswerCarriesTheSecurityHeaders() {
+    for (String path : new String[] {"/api/v1/auth/me", "/no/such/route", "/health/live"}) {
+      var h = anon().get(path).headers();
+      assertThat(h.firstValue("x-content-type-options")).as(path).contains("nosniff");
+      assertThat(h.firstValue("x-frame-options")).as(path).isPresent();
+      assertThat(h.firstValue("strict-transport-security")).as(path).isPresent();
+    }
+  }
+
+  @Test
   void signupSetsHttpOnlyStrictCookiesAndStoresAnArgon2idHash() {
     Api api = anon();
     String email = uniqueEmail("Ann");

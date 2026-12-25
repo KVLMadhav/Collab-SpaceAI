@@ -69,6 +69,9 @@ export function CollabTextarea({ path, value, binding, onFocus, transform, editR
   // The local selection, anchored to characters of the shared text (Yjs relative positions), so a
   // remote edit landing in the same render as a local keystroke cannot move it to the wrong place.
   const anchors = useRef(null);
+  // The box's selection as last recorded or set here. A different one means the person moved the caret and the
+  // browser has not told React yet: that takes until key up or mouse up.
+  const known = useRef(null);
   const [, force] = useState(0);
   const field = fieldName(path);
 
@@ -83,17 +86,27 @@ export function CollabTextarea({ path, value, binding, onFocus, transform, editR
     const s = mapIndex(start, d);
     const e = mapIndex(end, d);
     anchors.current = [binding.anchor(path, s), binding.anchor(path, e)];
+    known.current = [start, end];
     return [s, e];
   };
+
+  // Read before React writes a new value into the box, which moves the caret to the end.
+  const box = ref.current;
+  const beforeRender = box && document.activeElement === box ? [box.value, box.selectionStart, box.selectionEnd] : null;
 
   useLayoutEffect(() => {
     const el = ref.current;
     shown.current = value;
     if (!el || document.activeElement !== el || !anchors.current) return;
+    if (beforeRender && known.current) {
+      const [text, start, end] = beforeRender;
+      if (start !== known.current[0] || end !== known.current[1]) remember(text, start, end);
+    }
     const a = binding.resolve(path, anchors.current[0]);
     const b = binding.resolve(path, anchors.current[1]);
     if (a === null || b === null) return;
     if (el.selectionStart !== a || el.selectionEnd !== b) el.setSelectionRange(a, b);
+    known.current = [el.selectionStart, el.selectionEnd];
   });
 
   const report = () => {
@@ -108,6 +121,7 @@ export function CollabTextarea({ path, value, binding, onFocus, transform, editR
     if (binding.readOnly) return;
     binding.setText(path, shown.current, edit.text);
     const [start, end] = remember(edit.text, edit.start, edit.end);
+    known.current = null; // the box still has its old text and selection; the next render sets both
     binding.setCursor(path, start, end);
     force((n) => n + 1);
   };
