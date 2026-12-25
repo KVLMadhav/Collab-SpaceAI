@@ -47,3 +47,15 @@ packages/shared test:  Test Files  3 passed (3)
 packages/shared test:       Tests  38 passed (38)
 apps/web test:  Test Files  6 passed (6)
 apps/web test:       Tests  46 passed (46)
+
+GitHub Actions
+Run 51693408129 (commit 072a5ce): FAILED in two jobs.
+  MetricsTest: csa_collab_update_errors_total did not exist until the first refused message. Local runs hid it by test order.
+  Alert step: docker compose exec named only one profile.
+Run 51694393391 (commit 8a70a36), after both fixes: all six jobs PASS.
+Later commits on the branch change documents only.
+
+Open item
+MetricsTest failed once locally while images were being built: the count of normal socket closes was not reached in time.
+The next 12 runs passed (6 of them with six busy loops on 4 CPUs), as did the full suite and CI. Cause not found; the assertion now
+prints the close counters. No threshold was changed.
