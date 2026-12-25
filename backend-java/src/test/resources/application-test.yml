@@ -3,6 +3,8 @@ csa:
   jwt-secret: test-only-secret-that-is-long-enough-0123456789
   cookie-secure: false
   rate-limit-max: 100000
+  # Fixed here so that a developer's own environment cannot change a test, or make it call a paid model.
+  metrics-token: ''
   login-rate-limit-max: 5
   # Tests drive the outbox worker by hand (worker.drain()) so delivery is deterministic.
   notify:
@@ -13,6 +15,10 @@ csa:
   # Tests run the AI indexer by hand (indexer.runOnce) so the index is deterministic.
   ai:
     indexer-enabled: false
+    chat-provider: fake
+    embedding-provider: fake
+    embedding-dim: 256
+    real-calls-enabled: false
 # Spring Boot turns metrics export off in tests by default; /metrics needs the Prometheus registry.
 management:
   prometheus:

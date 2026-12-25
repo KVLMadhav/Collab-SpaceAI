@@ -194,6 +194,13 @@ class Day4Test extends IntegrationTest {
         "clientRequestId", uuid())).status()).isEqualTo(201); // not a well-formed mention: plain text
     assertThat(owner.post(threads, Api.json("anchor", Map.of("kind", "sheet"), "body", "hi <@" + uuid() + ">", "clientRequestId", uuid()))
         .code()).isEqualTo("INVALID_MENTION");
+    // A real account outside this workspace gets the same answer as an id that does not exist, so ids cannot be tested.
+    Api.Res unknown = owner.post(threads, Api.json("anchor", Map.of("kind", "sheet"), "body", "hi <@" + uuid() + ">", "clientRequestId", uuid()));
+    Api.Res outside = owner.post(threads,
+        Api.json("anchor", Map.of("kind", "sheet"), "body", "hi <@" + signup("elsewhere").userId + ">", "clientRequestId", uuid()));
+    assertThat(outside.status()).isEqualTo(unknown.status()).isEqualTo(400);
+    assertThat(outside.code()).isEqualTo(unknown.code());
+    assertThat(outside.body().at("/error/message")).isEqualTo(unknown.body().at("/error/message"));
     assertThat(viewer.post(threads, Api.json("anchor", Map.of("kind", "sheet"), "body", "nope", "clientRequestId", uuid())).status())
         .isEqualTo(403);
     assertThat(viewer.get(threads + "/" + threadId).status()).isEqualTo(200);

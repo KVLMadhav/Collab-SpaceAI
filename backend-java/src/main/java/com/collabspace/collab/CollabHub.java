@@ -762,7 +762,7 @@ public class CollabHub implements ContentService.CollabHooks, MessageListener {
   /**
    * Rebuild an awareness update with only allowed fields. The user's name and colour come from the
    * server (never from the client), emails are never included, and a connection may only speak for
-   * the Yjs client ids it owns. Called with the room monitor held.
+   * Yjs client ids that nobody else is using, on this instance or another. Called with the room monitor held.
    */
   byte[] sanitizeAwareness(Conn c, byte[] update) {
     Lib0Decoder d = new Lib0Decoder(update);
@@ -783,7 +783,7 @@ public class CollabHub implements ContentService.CollabHooks, MessageListener {
           break;
         }
       }
-      if (ownedElsewhere) continue;
+      if (ownedElsewhere || shownForSomeoneElse(c, id)) continue;
       if (!c.clientIds.contains(id)) {
         if (c.clientIds.size() >= 4) continue;
         c.clientIds.add(id);
@@ -838,6 +838,20 @@ public class CollabHub implements ContentService.CollabHooks, MessageListener {
       e.writeVarString((String) o[2]);
     }
     return e.toByteArray();
+  }
+
+  /**
+   * Is this client id already on screen for another person? Their connection may be on another instance, where
+   * {@code clientIds} cannot see it. The same person may take it over: a reconnect keeps its Yjs client id.
+   */
+  private boolean shownForSomeoneElse(Conn c, long id) {
+    String shown = c.room.awareness.states().get(id);
+    if (shown == null) return false;
+    try {
+      return !c.userId.toString().equals(mapper.readTree(shown).at("/user/id").asText());
+    } catch (JsonProcessingException e) {
+      return true;
+    }
   }
 
   // ---------------------------------------------------------------------------- presence (Redis, expiring)

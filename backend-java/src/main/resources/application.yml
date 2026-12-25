@@ -18,6 +18,9 @@ spring:
     hikari:
       maximum-pool-size: 10
       connection-timeout: 5000
+      data-source-properties:
+        # PostgreSQL's DETAIL line quotes row values (for example a duplicate email); keep them out of errors and logs.
+        logServerErrorDetail: false
   data:
     redis:
       url: ${REDIS_URL:redis://localhost:6379}

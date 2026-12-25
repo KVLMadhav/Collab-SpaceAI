@@ -39,8 +39,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  * <ul>
  *   <li>candidates are found by comparing fingerprints, so a committed change is picked up on the
  *       next poll (no hook can be missed, including live-editing snapshots and restores);</li>
- *   <li>each sheet is rebuilt inside ONE transaction (delete its chunks, insert the new ones, store
- *       the fingerprint), guarded by a per-sheet advisory lock so two workers never interleave;</li>
+ *   <li>a sheet is read in one short transaction, embedded with NO transaction open (a slow model must not
+ *       hold a database connection), and replaced in a second one (delete its chunks, insert the new ones,
+ *       store the fingerprint that was read), guarded by a per-sheet advisory lock so two workers never interleave;</li>
+ *   <li>a result that is older than the stored one, or equal to it, is dropped. If the sheet changed while the model
+ *       ran, the stored fingerprint no longer matches and the next poll indexes it again. Two instances may
+ *       therefore embed the same sheet twice; that costs time, never correctness;</li>
  *   <li>deleted sheets disappear through ON DELETE CASCADE; archived sheets stay indexed but are
  *       filtered out at query time (so un-archiving needs no re-index).</li>
  * </ul>
@@ -67,7 +71,8 @@ public class AiIndexer {
   private record Backoff(long until, int failures) {}
 
   private final JdbcTemplate db;
-  private final TransactionTemplate tx;
+  private final TransactionTemplate readTx;
+  private final TransactionTemplate writeTx;
   private final EmbeddingProvider embedder;
   private final ObjectMapper mapper;
   private final int batchSize;
@@ -81,8 +86,10 @@ public class AiIndexer {
 
   public AiIndexer(JdbcTemplate db, PlatformTransactionManager txm, EmbeddingProvider embedder, ObjectMapper mapper, int batchSize) {
     this.db = db;
-    this.tx = new TransactionTemplate(txm);
-    this.tx.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+    this.readTx = new TransactionTemplate(txm);
+    this.readTx.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+    this.readTx.setReadOnly(true);
+    this.writeTx = new TransactionTemplate(txm);
     this.embedder = embedder;
     this.mapper = mapper;
     this.batchSize = batchSize;
@@ -212,76 +219,94 @@ public class AiIndexer {
 
   private record SheetRow(SheetType type, String title, Instant updatedAt, JsonNode content, int version, String fp) {}
 
-  /** Rebuild one sheet's chunks. Returns the chunk count, or null when another worker holds the sheet. */
+  /** What one sheet looked like at one moment. */
+  private record Snapshot(SheetRow sheet, List<Chunker.ChunkInput> chunks, UUID revision) {}
+
+  /**
+   * Rebuild one sheet's chunks. Returns the chunk count, or null when nothing was stored because another worker
+   * holds the sheet or already stored this state or a newer one.
+   */
   public Integer indexSheet(UUID workspaceId, UUID sheetId) {
-    return tx.execute(status -> {
-      Boolean ok = db.queryForObject("SELECT pg_try_advisory_xact_lock(hashtextextended('ai-index:' || ?::text, 0))", Boolean.class,
-          sheetId);
-      if (!Boolean.TRUE.equals(ok)) {
-        status.setRollbackOnly();
-        return null;
-      }
-      List<SheetRow> rows = db.query("""
-          SELECT s.type, s.title, s.updated_at, sc.content::text AS content, sc.version, %s AS fp
-            FROM sheets s JOIN sheet_contents sc ON sc.workspace_id = s.workspace_id AND sc.sheet_id = s.id
-           WHERE s.workspace_id = ? AND s.id = ?""".formatted(FINGERPRINT_SQL),
-          (rs, i) -> new SheetRow(SheetType.valueOf(rs.getString("type")), rs.getString("title"),
-              rs.getObject("updated_at", OffsetDateTime.class).toInstant(), readJson(rs.getString("content")), rs.getInt("version"),
-              rs.getString("fp")),
-          embedder.model(), workspaceId, sheetId);
-      if (rows.isEmpty()) {
-        status.setRollbackOnly();
-        return 0; // deleted meanwhile: cascade already removed its chunks
-      }
-      SheetRow sheet = rows.get(0);
-      JsonNode content = ContentSchemas.upgrade(sheet.type(), sheet.content());
-      Map<String, String> names = new HashMap<>();
-      db.query("""
-          SELECT u.id::text AS id, u.display_name FROM users u WHERE u.id IN (
-            SELECT user_id FROM workspace_members WHERE workspace_id = ?
-            UNION SELECT author_id FROM comments WHERE workspace_id = ? AND author_id IS NOT NULL)""",
-          rs -> {
-            names.put(rs.getString("id").toLowerCase(java.util.Locale.ROOT), rs.getString("display_name"));
-          }, workspaceId, workspaceId);
-      List<Chunker.ThreadInput> threads = loadThreads(workspaceId, sheetId, sheet.type(), content, names);
-      List<Chunker.ChunkInput> chunks = Chunker.chunkSheet(sheet.type(), sheet.updatedAt(), content, names, threads);
-      List<String> texts = new ArrayList<>();
-      for (Chunker.ChunkInput c : chunks) texts.add(sheet.title() + "\n" + c.label() + "\n" + c.body());
-      List<float[]> vectors = chunks.isEmpty() ? List.of() : embedder.embed(texts);
-      List<UUID> rev = db.queryForList(
-          "SELECT id FROM sheet_versions WHERE sheet_id = ? AND content_version = ? ORDER BY version DESC LIMIT 1", UUID.class, sheetId,
-          sheet.version());
-      db.update("DELETE FROM ai_chunks WHERE workspace_id = ? AND sheet_id = ?", workspaceId, sheetId);
-      if (!chunks.isEmpty()) {
-        List<Map<String, Object>> recs = new ArrayList<>();
-        for (int i = 0; i < chunks.size(); i++) {
-          Chunker.ChunkInput c = chunks.get(i);
-          Map<String, Object> m = new LinkedHashMap<>();
-          m.put("source_type", c.sourceType());
-          m.put("item_id", c.itemId());
-          m.put("ordinal", c.ordinal());
-          m.put("label", c.label());
-          m.put("body", c.body());
-          m.put("item_updated_at", c.itemUpdatedAt().toString());
-          m.put("embedding", vectors.get(i));
-          recs.add(m);
-        }
-        db.update("""
-            INSERT INTO ai_chunks (workspace_id, sheet_id, source_type, item_id, ordinal, sheet_title, label, body, content_version, revision_id,
-                                   item_updated_at, embedding_model, embedding)
-            SELECT ?, ?, x.source_type, x.item_id, x.ordinal, ?, x.label, x.body, ?, ?, x.item_updated_at, ?, x.embedding
-              FROM jsonb_to_recordset(?::jsonb) AS x(source_type text, item_id text, ordinal int, label text, body text,
-                                                      item_updated_at timestamptz, embedding real[])""",
-            workspaceId, sheetId, sheet.title(), sheet.version(), rev.isEmpty() ? null : rev.get(0), embedder.model(), writeJson(recs));
+    Snapshot snap = readTx.execute(status -> read(workspaceId, sheetId));
+    if (snap == null) return 0; // deleted meanwhile: cascade already removed its chunks
+    List<String> texts = new ArrayList<>();
+    for (Chunker.ChunkInput c : snap.chunks()) texts.add(snap.sheet().title() + "\n" + c.label() + "\n" + c.body());
+    List<float[]> vectors = texts.isEmpty() ? List.of() : embedder.embed(texts);
+    return writeTx.execute(status -> store(workspaceId, sheetId, snap, vectors));
+  }
+
+  private Snapshot read(UUID workspaceId, UUID sheetId) {
+    List<SheetRow> rows = db.query("""
+        SELECT s.type, s.title, s.updated_at, sc.content::text AS content, sc.version, %s AS fp
+          FROM sheets s JOIN sheet_contents sc ON sc.workspace_id = s.workspace_id AND sc.sheet_id = s.id
+         WHERE s.workspace_id = ? AND s.id = ?""".formatted(FINGERPRINT_SQL),
+        (rs, i) -> new SheetRow(SheetType.valueOf(rs.getString("type")), rs.getString("title"),
+            rs.getObject("updated_at", OffsetDateTime.class).toInstant(), readJson(rs.getString("content")), rs.getInt("version"),
+            rs.getString("fp")),
+        embedder.model(), workspaceId, sheetId);
+    if (rows.isEmpty()) return null;
+    SheetRow sheet = rows.get(0);
+    JsonNode content = ContentSchemas.upgrade(sheet.type(), sheet.content());
+    Map<String, String> names = new HashMap<>();
+    db.query("""
+        SELECT u.id::text AS id, u.display_name FROM users u WHERE u.id IN (
+          SELECT user_id FROM workspace_members WHERE workspace_id = ?
+          UNION SELECT author_id FROM comments WHERE workspace_id = ? AND author_id IS NOT NULL)""",
+        rs -> {
+          names.put(rs.getString("id").toLowerCase(java.util.Locale.ROOT), rs.getString("display_name"));
+        }, workspaceId, workspaceId);
+    List<Chunker.ThreadInput> threads = loadThreads(workspaceId, sheetId, sheet.type(), content, names);
+    List<Chunker.ChunkInput> chunks = Chunker.chunkSheet(sheet.type(), sheet.updatedAt(), content, names, threads);
+    List<UUID> rev = db.queryForList(
+        "SELECT id FROM sheet_versions WHERE sheet_id = ? AND content_version = ? ORDER BY version DESC LIMIT 1", UUID.class, sheetId,
+        sheet.version());
+    return new Snapshot(sheet, chunks, rev.isEmpty() ? null : rev.get(0));
+  }
+
+  private Integer store(UUID workspaceId, UUID sheetId, Snapshot snap, List<float[]> vectors) {
+    SheetRow sheet = snap.sheet();
+    List<Chunker.ChunkInput> chunks = snap.chunks();
+    Boolean locked = db.queryForObject("SELECT pg_try_advisory_xact_lock(hashtextextended('ai-index:' || ?::text, 0))", Boolean.class,
+        sheetId);
+    if (!Boolean.TRUE.equals(locked)) return null;
+    Integer exists = db.queryForObject("SELECT count(*)::int FROM sheets WHERE workspace_id = ? AND id = ?", Integer.class, workspaceId,
+        sheetId);
+    if (exists == null || exists == 0) return 0;
+    Integer covered = db.queryForObject("""
+        SELECT count(*)::int FROM ai_index_state
+         WHERE workspace_id = ? AND sheet_id = ? AND (fingerprint = ? OR content_version > ?)""", Integer.class, workspaceId, sheetId,
+        sheet.fp(), sheet.version());
+    if (covered != null && covered > 0) return null;
+    db.update("DELETE FROM ai_chunks WHERE workspace_id = ? AND sheet_id = ?", workspaceId, sheetId);
+    if (!chunks.isEmpty()) {
+      List<Map<String, Object>> recs = new ArrayList<>();
+      for (int i = 0; i < chunks.size(); i++) {
+        Chunker.ChunkInput c = chunks.get(i);
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("source_type", c.sourceType());
+        m.put("item_id", c.itemId());
+        m.put("ordinal", c.ordinal());
+        m.put("label", c.label());
+        m.put("body", c.body());
+        m.put("item_updated_at", c.itemUpdatedAt().toString());
+        m.put("embedding", vectors.get(i));
+        recs.add(m);
       }
       db.update("""
-          INSERT INTO ai_index_state (sheet_id, workspace_id, fingerprint, content_version, chunk_count, embedding_model, indexed_at)
-          VALUES (?, ?, ?, ?, ?, ?, now())
-          ON CONFLICT (sheet_id) DO UPDATE SET fingerprint = EXCLUDED.fingerprint, content_version = EXCLUDED.content_version,
-            chunk_count = EXCLUDED.chunk_count, embedding_model = EXCLUDED.embedding_model, indexed_at = now()""",
-          sheetId, workspaceId, sheet.fp(), sheet.version(), chunks.size(), embedder.model());
-      return chunks.size();
-    });
+          INSERT INTO ai_chunks (workspace_id, sheet_id, source_type, item_id, ordinal, sheet_title, label, body, content_version, revision_id,
+                                 item_updated_at, embedding_model, embedding)
+          SELECT ?, ?, x.source_type, x.item_id, x.ordinal, ?, x.label, x.body, ?, ?, x.item_updated_at, ?, x.embedding
+            FROM jsonb_to_recordset(?::jsonb) AS x(source_type text, item_id text, ordinal int, label text, body text,
+                                                    item_updated_at timestamptz, embedding real[])""",
+          workspaceId, sheetId, sheet.title(), sheet.version(), snap.revision(), embedder.model(), writeJson(recs));
+    }
+    db.update("""
+        INSERT INTO ai_index_state (sheet_id, workspace_id, fingerprint, content_version, chunk_count, embedding_model, indexed_at)
+        VALUES (?, ?, ?, ?, ?, ?, now())
+        ON CONFLICT (sheet_id) DO UPDATE SET fingerprint = EXCLUDED.fingerprint, content_version = EXCLUDED.content_version,
+          chunk_count = EXCLUDED.chunk_count, embedding_model = EXCLUDED.embedding_model, indexed_at = now()""",
+        sheetId, workspaceId, sheet.fp(), sheet.version(), chunks.size(), embedder.model());
+    return chunks.size();
   }
 
   private List<Chunker.ThreadInput> loadThreads(UUID workspaceId, UUID sheetId, SheetType type, JsonNode content, Map<String, String> names) {

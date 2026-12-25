@@ -33,6 +33,23 @@ jobs:
       - run: pnpm format:check
       - run: pnpm lint
 
+  dependencies:
+    name: Known vulnerabilities in dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21, cache: maven, cache-dependency-path: backend-java/pom.xml }
+      # The list of every library that ships in the Java API, direct and transitive, without test libraries.
+      - run: mvn -B -ntp -q -f backend-java/pom.xml org.cyclonedx:cyclonedx-maven-plugin:2.9.1:makeAggregateBom -DincludeTestScope=false -DoutputFormat=json
+      # OSV-Scanner v2.8.1 against the OSV database. A finding fails the job.
+      - name: Scan the Java and JavaScript dependencies
+        run: |
+          test "$(jq '.components | length' backend-java/target/bom.json)" -gt 50
+          docker run --rm -v "$PWD:/src:ro" ghcr.io/google/osv-scanner@sha256:d643fe87a1690564aad3675d994a2b602b03ac8284f54ee832b2222d0c0c2612 \
+            scan source -L /src/backend-java/target/bom.json -L /src/pnpm-lock.yaml
+
   test:
     name: Web and shared tests, build
     runs-on: ubuntu-latest

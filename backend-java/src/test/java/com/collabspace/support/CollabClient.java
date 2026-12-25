@@ -17,9 +17,11 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 
+import com.collabspace.collab.Awareness;
 import com.collabspace.collab.CollabDoc;
 import com.collabspace.collab.Protocol;
 import com.collabspace.collab.yjs.Lib0Decoder;
+import com.collabspace.collab.yjs.Lib0Encoder;
 import com.collabspace.collab.yjs.YDoc;
 import com.collabspace.sheets.content.SheetType;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -41,6 +43,8 @@ public final class CollabClient implements WebSocket.Listener {
   public final BlockingQueue<JsonNode> control = new LinkedBlockingQueue<>();
   public final BlockingQueue<Integer> updates = new LinkedBlockingQueue<>();
   public final CompletableFuture<Integer> closed = new CompletableFuture<>();
+  /** Cursors and names of the other people, as a browser would show them. */
+  public final Awareness awareness = new Awareness(System::currentTimeMillis);
   private ByteBuffer partial = ByteBuffer.allocate(0);
   public WebSocket socket;
   /** Document updates sent (sync step 2 and updates): the server's "saved" n counts the same messages. */
@@ -67,6 +71,38 @@ public final class CollabClient implements WebSocket.Listener {
 
   public synchronized void send(byte[] frame) {
     socket.sendBinary(ByteBuffer.wrap(frame), true).join();
+  }
+
+  /** Sends one raw awareness entry: any client id and any state, like a modified browser could. */
+  public void sendAwareness(long clientId, long clock, String state) {
+    Lib0Encoder e = new Lib0Encoder();
+    e.writeVarUint(1);
+    e.writeVarUint(clientId);
+    e.writeVarUint(clock);
+    e.writeVarString(state);
+    send(Protocol.awarenessFrame(e.toByteArray()));
+  }
+
+  /** The state shown for a client id, or null. */
+  public JsonNode awarenessOf(long clientId) {
+    synchronized (awareness) {
+      String s = awareness.states().get(clientId);
+      try {
+        return s == null ? null : Api.MAPPER.readTree(s);
+      } catch (Exception e) {
+        throw new AssertionError(e);
+      }
+    }
+  }
+
+  public JsonNode awaitAwareness(long clientId, Predicate<JsonNode> match) throws InterruptedException {
+    long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+    while (System.nanoTime() < deadline) {
+      JsonNode s = awarenessOf(clientId);
+      if (s != null && match.test(s)) return s;
+      Thread.sleep(50);
+    }
+    throw new AssertionError("no matching awareness state for " + clientId + ", last: " + awarenessOf(clientId));
   }
 
   @Override
@@ -100,7 +136,13 @@ public final class CollabClient implements WebSocket.Listener {
     }
     Lib0Decoder d = new Lib0Decoder(frame);
     long kind = d.readVarUint();
-    if (kind != Protocol.MSG_SYNC) return; // awareness is not checked here
+    if (kind == Protocol.MSG_AWARENESS) {
+      synchronized (awareness) {
+        awareness.applyUpdate(d.readVarUint8Array(), "remote");
+      }
+      return;
+    }
+    if (kind != Protocol.MSG_SYNC) return;
     long type = d.readVarUint();
     byte[] payload = d.readVarUint8Array();
     synchronized (doc) {

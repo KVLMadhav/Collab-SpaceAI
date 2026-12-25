@@ -29,12 +29,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.collabspace.ai.AiIndexer;
 import com.collabspace.ai.AiService;
 import com.collabspace.ai.CancelToken;
 import com.collabspace.ai.ChatProvider;
 import com.collabspace.ai.ChatProvider.GenerateRequest;
+import com.collabspace.ai.EmbeddingProvider;
 import com.collabspace.ai.FakeChatProvider;
 import com.collabspace.ai.FakeEmbeddingProvider;
 import com.collabspace.ai.Retrieval;
@@ -176,6 +178,45 @@ class AiTest extends AiFixtures {
           CompletableFuture.runAsync(() -> indexer.runOnce(ws))).join();
       assertThat(count("SELECT count(*)::int FROM ai_chunks WHERE sheet_id = ?::uuid AND source_type = 'comment_thread'", t.sheet("arch"))).isEqualTo(1);
       assertThat(other.runOnce(ws).indexed()).isEqualTo(0);
+    } finally {
+      other.stop();
+    }
+  }
+
+  @Test
+  @Order(12)
+  void theModelRunsOutsideTheTransactionAndASlowIndexerNeverReplacesNewerContent() {
+    Api owner = signup("slow-model");
+    String wsId = createWorkspace(owner, "Slow");
+    String sheetId = createSheet(owner, wsId, "NOTE", "Slow").get("id").asText();
+    assertThat(save(owner, wsId, sheetId, obj("schemaVersion", 2, "text", "First version.", "links", List.of())).status()).isEqualTo(200);
+    UUID ws = UUID.fromString(wsId);
+    UUID sheet = UUID.fromString(sheetId);
+    List<Boolean> inTransaction = new ArrayList<>();
+    Runnable[] meanwhile = {() -> {}};
+    FakeEmbeddingProvider fake = new FakeEmbeddingProvider(256);
+    EmbeddingProvider slow = new EmbeddingProvider() {
+      @Override public String model() { return fake.model(); }
+      @Override public int dim() { return fake.dim(); }
+      @Override public String kind() { return fake.kind(); }
+      @Override public List<float[]> embed(List<String> texts) {
+        inTransaction.add(TransactionSynchronizationManager.isActualTransactionActive());
+        meanwhile[0].run();
+        return fake.embed(texts);
+      }
+    };
+    AiIndexer other = new AiIndexer(db, txm, slow, mapper, 20);
+    try {
+      // While the slow indexer computes vectors, the sheet gets a new version and a fast indexer stores it.
+      meanwhile[0] = () -> {
+        assertThat(save(owner, wsId, sheetId, obj("schemaVersion", 2, "text", "Second version.", "links", List.of())).status()).isEqualTo(200);
+        assertThat(indexer.indexSheet(ws, sheet)).isPositive();
+      };
+      assertThat(other.indexSheet(ws, sheet)).as("the older result is dropped").isNull();
+      assertThat(inTransaction).containsExactly(false);
+      assertThat(indexer.staleSheets(100, ws)).as("the index is current").isEmpty();
+      assertThat(db.queryForList("SELECT body FROM ai_chunks WHERE sheet_id = ?", String.class, sheet)).hasSize(1).first().asString()
+          .contains("Second version");
     } finally {
       other.stop();
     }
