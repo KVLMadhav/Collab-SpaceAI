@@ -90,7 +90,7 @@ Status per phase: `docs/progress.md`. Machine: 4 vCPU Intel Xeon 2.30 GHz, 15 GB
 | Crash recovery, 10 rounds | `CrashRecoveryTest`, three runs | **PASS** | 3 of 3, 0 acknowledged edits lost |
 | Retrieval pilot, old and new embeddings | `pnpm eval:retrieval` with Ollama | **PASS** (runs) | recall@5 0.563 and 0.938 on 16 pilot questions; not the evaluation set |
 | Assistant with a real model | `pnpm eval:ai:real` | **NOT TESTED** | paid run not approved |
-| Fresh clone, three README commands | see `docs/measurements/fresh-clone.txt` | **PASS** | from the local branch; needed a CA file for this machine's proxy |
+| Fresh clone, three README commands | see `docs/measurements/fresh-clone.txt` | **PASS** | cloned from GitHub; needed a CA file for this machine's proxy |
 | HTTPS single-server stack | `docker-compose.vm.yml`, `DOMAIN=localhost`, Day 6 workflow | **PASS** (local) | two browsers converged, 17 views, 0 axe-core violations |
 | Alert delivery | API stopped, Alertmanager to a local receiver | **PASS** (local) | `docs/measurements/alert-delivery.txt` |
 | Prometheus, Alertmanager and rule files | `promtool check config`, `promtool test rules`, `amtool check-config` | **PASS** | 16 rules |

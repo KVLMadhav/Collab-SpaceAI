@@ -1,0 +1,25 @@
+Fresh clone from GitHub, branch roadmap-improvements, 2026-12-25 (UTC)
+Commands: the three in README.md, with '-b roadmap-improvements' on the clone because the branch is not merged yet
+Machine: 4 vCPU Intel Xeon 2.30 GHz, 15 GB RAM
+
+Extra settings this machine needed, not part of the README commands:
+  EXTRA_CA_CERT=<one CA file>            it is behind a proxy that re-signs HTTPS
+  PG_PORT=55432 REDIS_PORT=56379         to avoid ports already in use
+Most image layers were cached. The first build, from commit cbf4c97 earlier the same day, took 1 min 5.8 s.
+One earlier attempt stopped at 'Pool overlaps with other one on this address space': another copy of this project
+still had its Docker network. The subnet in docker-compose.yml is fixed, so two copies cannot run at once.
+
+2026-12-25T00:23:30Z
+072a5ce
+
+real	0m28.340s
+user	0m0.473s
+sys	0m0.188s
+exit 0
+api Up 21 seconds (healthy)
+postgres Up 27 seconds (healthy)
+redis Up 27 seconds (healthy)
+web Up 10 seconds (healthy)
+web 200
+healthz 200
+Seeded "Demo team" (c3890a4e-2ec6-4d8c-9e7e-e19486a707d1) with 5 sheets. Sign in as ann@demo.local / "demo password 123".

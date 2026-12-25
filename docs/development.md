@@ -17,7 +17,7 @@ docker compose --profile app down -v                   # stop and RESET all data
 ```
 
 Port clashes with a local PostgreSQL/Redis: `PG_PORT=55432 REDIS_PORT=56379 docker compose ...`. Behind a
-TLS-intercepting proxy, pass its CA for the image build: `EXTRA_CA_CERT=/path/ca.pem docker compose ... --build`.
+TLS-intercepting proxy, pass its CA for the image build: `EXTRA_CA_CERT=/path/ca.pem docker compose ... --build`; the file must hold one certificate.
 The containers use Secure cookies; browsers accept those on `http://localhost` only, so any other host needs
 HTTPS in front.
 
@@ -100,7 +100,8 @@ docker/                       nginx config and security headers for the web imag
 | API exits at start mentioning `JWT_SECRET`                  | Set `JWT_SECRET` to 32+ characters                                                                                                              |
 | API exits at start with a Flyway validation error           | An existing migration file was edited. Restore it and add a new numbered migration instead                                                      |
 | `port is already allocated` from compose                    | Local PostgreSQL/Redis on 5432/6379: `PG_PORT=55432 REDIS_PORT=56379 docker compose ...`                                                        |
-| Image build fails with TLS errors behind a corporate proxy  | `EXTRA_CA_CERT=/path/ca.pem docker compose ... --build`                                                                                         |
+| `Pool overlaps with other one on this address space` | Another copy of this project still has its Docker network: run `docker compose --profile app down` there |
+| Image build fails with TLS errors behind a corporate proxy  | `EXTRA_CA_CERT=/path/ca.pem docker compose ... --build`; the file must hold one certificate                                                                                         |
 | Signed in, but every request is 401 on a non-localhost host | Secure cookies need HTTPS; put TLS in front, or use `http://localhost`                                                                          |
 | `/health/ready` is 503                                      | It names the dependency: `{"checks":{"database":"ok","redis":"unavailable"}}`. While Redis is down all REST requests fail closed (rate limiter) |
 | Everyone gets rate limited behind a proxy                   | Set `SERVER_FORWARD_HEADERS_STRATEGY=native` and `SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES` to your proxy's exact address (the containers do)    |
