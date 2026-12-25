@@ -63,7 +63,7 @@ export async function startApi(extraEnv = {}) {
 }
 
 export async function launch() {
-  return chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+  return chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome', args: ['--no-sandbox', ...(process.env.CHROME_ARGS?.split(' ') ?? [])] });
 }
 
 /**
