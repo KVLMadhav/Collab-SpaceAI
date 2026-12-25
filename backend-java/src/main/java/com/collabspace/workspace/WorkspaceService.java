@@ -186,7 +186,10 @@ public class WorkspaceService {
   public MemberResult addMember(Actor actor, UUID workspaceId, String email, Role role) {
     Role actorRole = policy.authorize(actor.userId(), workspaceId, Role.Action.MEMBERS_MANAGE);
     assertCanManage(actorRole, null, role);
-    List<UUID> ids = db.queryForList("SELECT id FROM users WHERE email = ?::citext", UUID.class, email);
+    // Lock order (workspace, then user) is the same as in AccountDeletionService, so the two cannot deadlock. FOR KEY SHARE
+    // waits for a running account deletion; after it the email matches nobody, so a deleted account is never added.
+    lockMembers(workspaceId);
+    List<UUID> ids = db.queryForList("SELECT id FROM users WHERE email = ?::citext FOR KEY SHARE", UUID.class, email);
     if (ids.isEmpty()) throw ApiException.notFound("User");
     UUID userId = ids.get(0);
     int inserted = db.update("INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (?, ?, ?::workspace_role) ON CONFLICT DO NOTHING",

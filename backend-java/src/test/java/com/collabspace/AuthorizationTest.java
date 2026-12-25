@@ -26,7 +26,7 @@ class AuthorizationTest extends IntegrationTest {
     String guessed = UUID.randomUUID().toString();
 
     for (String path : new String[] {"", "/members", "/sheets", "/sheets/" + sheet, "/sheets/" + sheet + "/content",
-        "/sheets/" + sheet + "/revisions", "/audit-events"}) {
+        "/sheets/" + sheet + "/revisions", "/audit-events", "/export"}) {
       Api.Res real = outsider.get("/api/v1/workspaces/" + ws + path);
       Api.Res fake = outsider.get("/api/v1/workspaces/" + guessed + path.replace(sheet, UUID.randomUUID().toString()));
       assertThat(real.status()).as(path).isEqualTo(404);

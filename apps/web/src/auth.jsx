@@ -40,9 +40,15 @@ export function AuthProvider({ children }) {
     setUser(null);
   }, []);
 
+  /** Unlike logout, an error is passed on: the account still exists then. */
+  const deleteAccount = useCallback(async (password) => {
+    await client.deleteAccount(password);
+    setUser(null);
+  }, []);
+
   const value = useMemo(
-    () => ({ user, loading, error, retry, login, signup, logout }),
-    [user, loading, error, retry, login, signup, logout],
+    () => ({ user, loading, error, retry, login, signup, logout, deleteAccount }),
+    [user, loading, error, retry, login, signup, logout, deleteAccount],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

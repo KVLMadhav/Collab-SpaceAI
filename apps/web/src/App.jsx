@@ -8,6 +8,7 @@ import { WorkspaceOverview, WorkspacePage } from './pages/WorkspacePage.jsx';
 import { SheetPage } from './pages/SheetPage.jsx';
 import { AssistantPage } from './pages/AssistantPage.jsx';
 import { SearchPage } from './pages/SearchPage.jsx';
+import { AccountPage } from './pages/AccountPage.jsx';
 import { InvitePage, MembersPage, NotificationSettingsPage } from './pages/MembersPage.jsx';
 import { NotificationBell } from './components/NotificationBell.jsx';
 import { useOnline } from './components/useOnline.js';
@@ -110,7 +111,8 @@ function Shell({ children }) {
         </nav>
         {user && (
           <span className="topbar-right">
-            <NotificationBell /> <span>{user.displayName}</span> <button onClick={() => void logout()}>Sign out</button>
+            <NotificationBell /> <Link to="/settings/account">{user.displayName}</Link>{' '}
+            <button onClick={() => void logout()}>Sign out</button>
           </span>
         )}
       </header>
@@ -174,6 +176,16 @@ export function App() {
           <Protected>
             <Shell>
               <NotificationSettingsPage />
+            </Shell>
+          </Protected>
+        }
+      />
+      <Route
+        path="/settings/account"
+        element={
+          <Protected>
+            <Shell>
+              <AccountPage />
             </Shell>
           </Protected>
         }

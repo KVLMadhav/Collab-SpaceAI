@@ -156,6 +156,8 @@ export function MembersPage() {
         </section>
       )}
 
+      {can(workspace.role, 'workspace.export') && <ExportSection workspaceId={workspace.id} />}
+
       {confirm && (
         <ConfirmDialog
           title={
@@ -186,6 +188,44 @@ export function MembersPage() {
         </ConfirmDialog>
       )}
     </div>
+  );
+}
+
+/** Downloads the workspace as one JSON file. */
+export function ExportSection({ workspaceId }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  async function download() {
+    setBusy(true);
+    setError(null);
+    try {
+      const data = await client.exportWorkspace(workspaceId);
+      // "complete" is the last field the server writes, so a file without it was cut off.
+      if (!data?.complete) throw new Error('incomplete export');
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `workspace-${workspaceId}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section aria-label="Export">
+      <h2>Export</h2>
+      <p className="meta">
+        One JSON file with members and their emails, all sheets, the list of versions, comments and links. Edits of the last few seconds may
+        be missing.
+      </p>
+      <button disabled={busy} onClick={() => void download()}>
+        {busy ? 'Preparing…' : 'Download workspace'}
+      </button>
+      {error !== null && <ErrorState error={error} />}
+    </section>
   );
 }
 

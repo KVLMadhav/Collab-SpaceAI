@@ -16,9 +16,9 @@ public enum Role {
   private static final Set<Action> READ = EnumSet.of(Action.WORKSPACE_READ, Action.MEMBERS_READ, Action.SHEET_READ);
   private static final Set<Action> COMMENT = with(READ, Action.SHEET_COMMENT);
   private static final Set<Action> EDIT = with(COMMENT, Action.SHEET_CREATE, Action.SHEET_UPDATE, Action.SHEET_ARCHIVE);
-  // Permanently deleting a sheet (and its history) is limited to workspace managers.
+  // An export holds every member's email and all content, and deleting a sheet removes its history: both are limited to workspace managers.
   private static final Set<Action> MANAGE =
-      with(EDIT, Action.WORKSPACE_UPDATE, Action.MEMBERS_MANAGE, Action.AUDIT_READ, Action.SHEET_DELETE);
+      with(EDIT, Action.WORKSPACE_UPDATE, Action.MEMBERS_MANAGE, Action.AUDIT_READ, Action.SHEET_DELETE, Action.WORKSPACE_EXPORT);
 
   private static Set<Action> with(Set<Action> base, Action... more) {
     EnumSet<Action> s = EnumSet.copyOf(base);
@@ -36,7 +36,7 @@ public enum Role {
   }
 
   public enum Action {
-    WORKSPACE_READ, WORKSPACE_UPDATE, MEMBERS_READ, MEMBERS_MANAGE, AUDIT_READ,
+    WORKSPACE_READ, WORKSPACE_UPDATE, WORKSPACE_EXPORT, MEMBERS_READ, MEMBERS_MANAGE, AUDIT_READ,
     SHEET_READ, SHEET_CREATE, SHEET_UPDATE, SHEET_ARCHIVE, SHEET_COMMENT, SHEET_DELETE
   }
 

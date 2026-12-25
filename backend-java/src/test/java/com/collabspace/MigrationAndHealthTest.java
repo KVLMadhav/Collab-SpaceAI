@@ -16,7 +16,7 @@ class MigrationAndHealthTest extends IntegrationTest {
     List<String> applied = db.queryForList(
         "SELECT script FROM flyway_schema_history WHERE success ORDER BY installed_rank", String.class);
     assertThat(applied).containsExactly("0001_foundation.sql", "0002_sheet_content_history.sql", "0003_collaboration.sql",
-        "0004_discussion_notifications.sql", "0005_ai_index.sql", "0006_embedding_dimension.sql");
+        "0004_discussion_notifications.sql", "0005_ai_index.sql", "0006_embedding_dimension.sql", "0007_account_deletion.sql");
     assertThat(db.queryForObject("SELECT count(*)::int FROM pg_proc WHERE proname = 'content_checksum'", Integer.class)).isEqualTo(1);
   }
 

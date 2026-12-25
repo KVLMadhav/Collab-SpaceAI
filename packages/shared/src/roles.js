@@ -8,6 +8,7 @@ export const WORKSPACE_ROLES = ['OWNER', 'ADMIN', 'EDITOR', 'COMMENTER', 'VIEWER
 export const ACTIONS = [
   'workspace.read',
   'workspace.update',
+  'workspace.export',
   'members.read',
   'members.manage',
   'audit.read',
@@ -22,8 +23,8 @@ export const ACTIONS = [
 const READ = ['workspace.read', 'members.read', 'sheet.read'];
 const COMMENT = [...READ, 'sheet.comment'];
 const EDIT = [...COMMENT, 'sheet.create', 'sheet.update', 'sheet.archive'];
-// Permanently deleting a sheet (and its history) is limited to workspace managers.
-const MANAGE = [...EDIT, 'workspace.update', 'members.manage', 'audit.read', 'sheet.delete'];
+// An export holds every member's email and all content, and deleting a sheet removes its history: both are limited to workspace managers.
+const MANAGE = [...EDIT, 'workspace.update', 'members.manage', 'audit.read', 'sheet.delete', 'workspace.export'];
 
 export const ROLE_PERMISSIONS = {
   OWNER: new Set(MANAGE),

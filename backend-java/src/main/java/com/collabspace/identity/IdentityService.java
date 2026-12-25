@@ -101,7 +101,7 @@ public class IdentityService {
            SET previous_refresh_token_hash = s.refresh_token_hash,
                refresh_token_hash = ?, last_used_at = now()
           FROM users u
-         WHERE s.refresh_token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > now() AND u.id = s.user_id
+         WHERE s.refresh_token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > now() AND u.id = s.user_id AND u.deleted_at IS NULL
         RETURNING s.id, u.id, u.email::text, u.display_name""",
         (rs, i) -> new Object[] {rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3), rs.getString(4)},
         TokenService.hashToken(next), oldHash);
@@ -136,7 +136,8 @@ public class IdentityService {
   /** Checked on every authenticated request so that logout and revocation take effect immediately. */
   public boolean isSessionActive(UUID sessionId, UUID userId) {
     Integer n = db.queryForObject(
-        "SELECT count(*)::int FROM sessions WHERE id = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > now()", Integer.class,
+        "SELECT count(*)::int FROM sessions s JOIN users u ON u.id = s.user_id AND u.deleted_at IS NULL "
+            + "WHERE s.id = ? AND s.user_id = ? AND s.revoked_at IS NULL AND s.expires_at > now()", Integer.class,
         sessionId, userId);
     return n != null && n == 1;
   }

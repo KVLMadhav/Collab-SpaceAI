@@ -13,6 +13,8 @@ describe('role permission table', () => {
     expect(can('VIEWER', 'sheet.comment')).toBe(false);
     expect(can('ADMIN', 'sheet.delete')).toBe(true);
     expect(can('EDITOR', 'sheet.delete')).toBe(false);
+    expect(can('ADMIN', 'workspace.export')).toBe(true);
+    expect(can('EDITOR', 'workspace.export')).toBe(false);
   });
 });
 
