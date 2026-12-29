@@ -250,3 +250,8 @@ docker/                       nginx config and security headers for the web imag
 | `/health/ready` is 503                                      | It names the dependency: `{"checks":{"database":"ok","redis":"unavailable"}}`. While Redis is down all REST requests fail closed (rate limiter) |
 | Everyone gets rate limited behind a proxy                   | Set `SERVER_FORWARD_HEADERS_STRATEGY=native` and `SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES` to your proxy's exact address (the containers do)    |
 | Browser check fails with `csp violation`                    | New code used an inline `<style>`/`style` element or `eval`; see `apps/web/src/useDynamicCss.js`                                                |
+
+## License
+
+Copyright 2026 KVL Madhav. Licensed under the [Apache License 2.0](LICENSE).
+Third-party dependencies keep their own licenses.
